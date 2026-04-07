@@ -1,0 +1,43 @@
+name: Supabase Deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    if: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' }}
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+
+      - name: Determine project ref
+        id: project
+        shell: bash
+        run: |
+          REF="${SUPABASE_PROJECT_REF:-amomynixbsatalbbnpsq}"
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+
+      - name: Push database migrations
+        run: supabase db push --project-ref ${{ steps.project.outputs.ref }}
+
+      - name: Deploy Edge Functions
+        run: |
+          supabase functions deploy admin-users --no-verify-jwt --project-ref ${{ steps.project.outputs.ref }}
+          supabase functions deploy delega-assistant --no-verify-jwt --project-ref ${{ steps.project.outputs.ref }}
+          supabase functions deploy generate-delega --no-verify-jwt --project-ref ${{ steps.project.outputs.ref }}
+          supabase functions deploy ocr-extract --no-verify-jwt --project-ref ${{ steps.project.outputs.ref }}
