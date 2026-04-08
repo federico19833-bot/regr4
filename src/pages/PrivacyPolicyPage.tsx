@@ -7,7 +7,7 @@ const PrivacyPolicyPage = () => {
   const updatedAt = "2026-04-05";
 
   return (
-    <div className="min-h-screen bg-background pb-24 pt-12 sm:pt-14">
+    <div className="min-h-screen pb-24 pt-12 sm:pt-14">
       <div className="max-w-3xl mx-auto px-4 py-8 space-y-6">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="icon" onClick={() => navigate(-1)}>
@@ -95,4 +95,3 @@ const PrivacyPolicyPage = () => {
 };
 
 export default PrivacyPolicyPage;
-

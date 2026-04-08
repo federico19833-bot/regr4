@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { ArrowLeft, FileText, Loader2, Download, Printer, Sparkles, Paperclip, X, Eye, ScanText } from "lucide-react";
+import { ArrowLeft, FileText, Loader2, Download, Printer, Sparkles, Paperclip, X, Eye, ScanText, PenTool } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,7 +9,10 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import DelegaAssistant, { DelegaAssistantHandle } from "@/components/DelegaAssistant";
+import CodiceFiscaleInput from "@/components/CodiceFiscaleInput";
 import DelegaPreview, { PlacedSignature } from "@/components/DelegaPreview";
+import type { DelegaPreviewHandle } from "@/components/DelegaPreview";
+import SignatureCanvasModal from "@/components/SignatureCanvasModal";
 import { useOcrExtract } from "@/hooks/useOcrExtract";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -29,13 +32,18 @@ const templates: DelegaTemplate[] = [
     description: "Delega per il ritiro di documenti presso uffici pubblici o privati",
     icon: "📄",
     fields: [
-      { key: "delegante_nome", label: "Nome delegante", placeholder: "Mario Rossi" },
+      { key: "delegante_nome", label: "Nome e cognome delegante", placeholder: "Mario Rossi" },
       { key: "delegante_cf", label: "Codice fiscale delegante", placeholder: "RSSMRA80A01H501Z" },
-      { key: "delegato_nome", label: "Nome delegato", placeholder: "Luigi Bianchi" },
+      { key: "delegante_data_nascita", label: "Data di nascita delegante", placeholder: "01/01/1980" },
+      { key: "delegante_luogo_nascita", label: "Luogo di nascita delegante", placeholder: "Roma (RM)" },
+      { key: "delegante_residenza", label: "Residenza delegante", placeholder: "Via Roma 1, 00100 Roma" },
+      { key: "delegato_nome", label: "Nome e cognome delegato", placeholder: "Luigi Bianchi" },
       { key: "delegato_cf", label: "Codice fiscale delegato", placeholder: "BNCLGU85B02F205X" },
-      { key: "ente", label: "Ente/Ufficio", placeholder: "Comune di Roma" },
-      { key: "documenti", label: "Documenti da ritirare", placeholder: "Certificato di residenza" },
-      { key: "luogo", label: "Luogo", placeholder: "Roma" },
+      { key: "delegato_data_nascita", label: "Data di nascita delegato", placeholder: "15/03/1985" },
+      { key: "delegato_luogo_nascita", label: "Luogo di nascita delegato", placeholder: "Milano (MI)" },
+      { key: "ente", label: "Ente / Ufficio", placeholder: "Comune di Roma – Ufficio Anagrafe" },
+      { key: "documenti", label: "Documenti da ritirare", placeholder: "Certificato di residenza storico" },
+      { key: "luogo_data", label: "Luogo e data di sottoscrizione", placeholder: "Roma, 09 aprile 2026" },
     ],
   },
   {
@@ -44,69 +52,95 @@ const templates: DelegaTemplate[] = [
     description: "Delega per operazioni presso istituti bancari",
     icon: "🏦",
     fields: [
-      { key: "delegante_nome", label: "Nome delegante", placeholder: "Mario Rossi" },
+      { key: "delegante_nome", label: "Nome e cognome delegante", placeholder: "Mario Rossi" },
       { key: "delegante_cf", label: "Codice fiscale delegante", placeholder: "RSSMRA80A01H501Z" },
-      { key: "delegato_nome", label: "Nome delegato", placeholder: "Luigi Bianchi" },
+      { key: "delegante_data_nascita", label: "Data di nascita delegante", placeholder: "01/01/1980" },
+      { key: "delegante_luogo_nascita", label: "Luogo di nascita delegante", placeholder: "Roma (RM)" },
+      { key: "delegante_residenza", label: "Residenza delegante", placeholder: "Via Roma 1, 00100 Roma" },
+      { key: "delegato_nome", label: "Nome e cognome delegato", placeholder: "Luigi Bianchi" },
       { key: "delegato_cf", label: "Codice fiscale delegato", placeholder: "BNCLGU85B02F205X" },
-      { key: "banca", label: "Istituto bancario", placeholder: "Banca Intesa" },
-      { key: "operazioni", label: "Operazioni da compiere", placeholder: "Prelievo, versamento" },
-      { key: "luogo", label: "Luogo", placeholder: "Milano" },
+      { key: "delegato_data_nascita", label: "Data di nascita delegato", placeholder: "15/03/1985" },
+      { key: "delegato_luogo_nascita", label: "Luogo di nascita delegato", placeholder: "Milano (MI)" },
+      { key: "banca", label: "Istituto bancario", placeholder: "Intesa Sanpaolo – Agenzia di Via Verdi 5, Roma" },
+      { key: "operazioni", label: "Operazioni autorizzate", placeholder: "Prelievo di contante, versamento assegni, richiesta estratto conto" },
+      { key: "iban", label: "IBAN conto corrente (opzionale)", placeholder: "IT60 X054 2811 1010 0000 0123 456" },
+      { key: "luogo_data", label: "Luogo e data di sottoscrizione", placeholder: "Roma, 09 aprile 2026" },
     ],
   },
   {
     id: "ritiro-raccomandata",
     title: "Ritiro raccomandata",
-    description: "Delega per il ritiro di raccomandate presso l'ufficio postale",
+    description: "Delega per il ritiro di raccomandate o plichi postali",
     icon: "📬",
     fields: [
-      { key: "delegante_nome", label: "Nome delegante", placeholder: "Mario Rossi" },
+      { key: "delegante_nome", label: "Nome e cognome delegante", placeholder: "Mario Rossi" },
       { key: "delegante_cf", label: "Codice fiscale delegante", placeholder: "RSSMRA80A01H501Z" },
-      { key: "delegato_nome", label: "Nome delegato", placeholder: "Luigi Bianchi" },
+      { key: "delegante_data_nascita", label: "Data di nascita delegante", placeholder: "01/01/1980" },
+      { key: "delegante_luogo_nascita", label: "Luogo di nascita delegante", placeholder: "Roma (RM)" },
+      { key: "delegante_residenza", label: "Residenza delegante", placeholder: "Via Roma 1, 00100 Roma" },
+      { key: "delegato_nome", label: "Nome e cognome delegato", placeholder: "Luigi Bianchi" },
       { key: "delegato_cf", label: "Codice fiscale delegato", placeholder: "BNCLGU85B02F205X" },
-      { key: "ufficio_postale", label: "Ufficio postale", placeholder: "Ufficio Postale di Via Roma 1" },
-      { key: "luogo", label: "Luogo", placeholder: "Napoli" },
+      { key: "delegato_data_nascita", label: "Data di nascita delegato", placeholder: "15/03/1985" },
+      { key: "delegato_luogo_nascita", label: "Luogo di nascita delegato", placeholder: "Milano (MI)" },
+      { key: "ufficio_postale", label: "Ufficio postale", placeholder: "Ufficio Postale di Via Nazionale 10, Roma" },
+      { key: "numero_avviso", label: "N° avviso di giacenza (opzionale)", placeholder: "123456789IT" },
+      { key: "luogo_data", label: "Luogo e data di sottoscrizione", placeholder: "Roma, 09 aprile 2026" },
     ],
   },
   {
     id: "assemblea-condominiale",
     title: "Assemblea condominiale",
-    description: "Delega per partecipare all'assemblea di condominio",
+    description: "Delega per partecipare e votare all'assemblea di condominio",
     icon: "🏢",
     fields: [
-      { key: "delegante_nome", label: "Nome delegante", placeholder: "Mario Rossi" },
-      { key: "delegato_nome", label: "Nome delegato", placeholder: "Luigi Bianchi" },
-      { key: "condominio", label: "Condominio", placeholder: "Condominio Via Garibaldi 10" },
-      { key: "data_assemblea", label: "Data assemblea", placeholder: "15 aprile 2026" },
-      { key: "luogo", label: "Luogo", placeholder: "Torino" },
+      { key: "delegante_nome", label: "Nome e cognome delegante", placeholder: "Mario Rossi" },
+      { key: "delegante_cf", label: "Codice fiscale delegante", placeholder: "RSSMRA80A01H501Z" },
+      { key: "delegante_unita", label: "Unità immobiliare (interno/scala)", placeholder: "Interno 5, Scala A" },
+      { key: "delegato_nome", label: "Nome e cognome delegato", placeholder: "Luigi Bianchi" },
+      { key: "delegato_cf", label: "Codice fiscale delegato", placeholder: "BNCLGU85B02F205X" },
+      { key: "condominio", label: "Denominazione / indirizzo condominio", placeholder: "Condominio \"Il Giardino\" – Via Garibaldi 10, Torino" },
+      { key: "data_ora_assemblea", label: "Data e ora assemblea", placeholder: "15 aprile 2026, ore 18:30" },
+      { key: "tipo_convocazione", label: "Tipo convocazione", placeholder: "Prima convocazione (ordinaria)" },
+      { key: "poteri", label: "Poteri conferiti", placeholder: "Votare su tutti i punti all'ordine del giorno, comprese delibere straordinarie" },
+      { key: "luogo_data", label: "Luogo e data di sottoscrizione", placeholder: "Torino, 09 aprile 2026" },
     ],
   },
   {
     id: "disdetta-abbonamento",
-    title: "Disdetta Abbonamento (es. Sky, TIM, ecc.)",
-    description: "Modulo per la disdetta di servizi o abbonamenti",
+    title: "Disdetta contratto / abbonamento",
+    description: "Lettera di disdetta per servizi, abbonamenti o contratti",
     icon: "📺",
     fields: [
-      { key: "mittente_nome", label: "Nome e Cognome (Intestatario)", placeholder: "Mario Rossi" },
-      { key: "mittente_cf", label: "Codice Fiscale", placeholder: "RSSMRA80A01H501Z" },
-      { key: "indirizzo", label: "Indirizzo completo", placeholder: "Via Roma 1, 00100 Roma" },
-      { key: "servizio", label: "Servizio da disdire (es. Sky, TIM, Enel)", placeholder: "Sky Italia" },
-      { key: "codice_cliente", label: "Codice Cliente / Contratto", placeholder: "123456789" },
-      { key: "data_decorrenza", label: "A decorrere dal", placeholder: "Scadenza naturale o immediata" },
-      { key: "luogo", label: "Luogo e Data", placeholder: "Roma, 15 Aprile 2026" },
+      { key: "mittente_nome", label: "Nome e cognome intestatario", placeholder: "Mario Rossi" },
+      { key: "mittente_cf", label: "Codice fiscale intestatario", placeholder: "RSSMRA80A01H501Z" },
+      { key: "mittente_data_nascita", label: "Data di nascita", placeholder: "01/01/1980" },
+      { key: "mittente_luogo_nascita", label: "Luogo di nascita", placeholder: "Roma (RM)" },
+      { key: "mittente_indirizzo", label: "Indirizzo completo", placeholder: "Via Roma 1, 00100 Roma (RM)" },
+      { key: "mittente_contatti", label: "Telefono / Email", placeholder: "3331234567 – mario@email.it" },
+      { key: "servizio", label: "Gestore / Servizio da disdire", placeholder: "Sky Italia S.r.l. – abbonamento TV" },
+      { key: "codice_cliente", label: "Codice cliente / contratto", placeholder: "SKY-123456789" },
+      { key: "data_decorrenza", label: "Decorrenza richiesta", placeholder: "Immediata" },
+      { key: "motivazione", label: "Motivazione (opzionale)", placeholder: "Recesso per scadenza naturale del contratto" },
+      { key: "luogo_data", label: "Luogo e data", placeholder: "Roma, 09 aprile 2026" },
     ],
   },
   {
     id: "curriculum-vitae",
-    title: "Curriculum Vitae (Lettera Presentazione)",
-    description: "Genera una lettera di presentazione professionale per accompagnare il tuo CV",
+    title: "Lettera di presentazione (CV)",
+    description: "Lettera di presentazione professionale da allegare al curriculum",
     icon: "👔",
     fields: [
-      { key: "mittente_nome", label: "Tuo Nome e Cognome", placeholder: "Mario Rossi" },
-      { key: "contatti", label: "Tuo Telefono e Email", placeholder: "3331234567 - mario@email.it" },
-      { key: "azienda", label: "Azienda destinataria", placeholder: "Tech Corp SpA" },
-      { key: "posizione", label: "Posizione desiderata", placeholder: "Sviluppatore Frontend" },
-      { key: "competenze_chiave", label: "Le tue competenze principali", placeholder: "React, TypeScript, 5 anni esperienza" },
-      { key: "tono", label: "Tono della lettera", placeholder: "Professionale e motivato" },
+      { key: "mittente_nome", label: "Nome e cognome", placeholder: "Mario Rossi" },
+      { key: "mittente_contatti", label: "Telefono e email", placeholder: "3331234567 – mario@email.it" },
+      { key: "mittente_indirizzo", label: "Città di residenza", placeholder: "Roma" },
+      { key: "azienda", label: "Azienda / Ente destinatario", placeholder: "Tech Corp S.p.A." },
+      { key: "referente", label: "Referente / Ufficio (opzionale)", placeholder: "Ufficio Risorse Umane" },
+      { key: "posizione", label: "Posizione desiderata", placeholder: "Sviluppatore Frontend Senior" },
+      { key: "anni_esperienza", label: "Anni di esperienza nel settore", placeholder: "5 anni" },
+      { key: "competenze_chiave", label: "Competenze principali", placeholder: "React, TypeScript, Node.js, gestione team" },
+      { key: "punto_forza", label: "Il tuo punto di forza distintivo", placeholder: "Capacità di tradurre requisiti complessi in interfacce intuitive" },
+      { key: "tono", label: "Tono della lettera", placeholder: "Professionale e diretto" },
+      { key: "luogo_data", label: "Luogo e data", placeholder: "Roma, 09 aprile 2026" },
     ],
   },
   {
@@ -115,12 +149,19 @@ const templates: DelegaTemplate[] = [
     description: "Delega personalizzata per qualsiasi necessità",
     icon: "📝",
     fields: [
-      { key: "delegante_nome", label: "Nome delegante", placeholder: "Mario Rossi" },
+      { key: "delegante_nome", label: "Nome e cognome delegante", placeholder: "Mario Rossi" },
       { key: "delegante_cf", label: "Codice fiscale delegante", placeholder: "RSSMRA80A01H501Z" },
-      { key: "delegato_nome", label: "Nome delegato", placeholder: "Luigi Bianchi" },
+      { key: "delegante_data_nascita", label: "Data di nascita delegante", placeholder: "01/01/1980" },
+      { key: "delegante_luogo_nascita", label: "Luogo di nascita delegante", placeholder: "Roma (RM)" },
+      { key: "delegante_residenza", label: "Residenza delegante", placeholder: "Via Roma 1, 00100 Roma" },
+      { key: "delegato_nome", label: "Nome e cognome delegato", placeholder: "Luigi Bianchi" },
       { key: "delegato_cf", label: "Codice fiscale delegato", placeholder: "BNCLGU85B02F205X" },
-      { key: "oggetto", label: "Oggetto della delega", placeholder: "Descrivi lo scopo della delega" },
-      { key: "luogo", label: "Luogo", placeholder: "Roma" },
+      { key: "delegato_data_nascita", label: "Data di nascita delegato", placeholder: "15/03/1985" },
+      { key: "delegato_luogo_nascita", label: "Luogo di nascita delegato", placeholder: "Milano (MI)" },
+      { key: "oggetto", label: "Oggetto / Scopo della delega", placeholder: "Ritiro e consegna di documentazione presso gli uffici di…" },
+      { key: "poteri", label: "Poteri e facoltà conferiti", placeholder: "Firmare documenti, ricevere atti, rappresentarmi in ogni fase della pratica" },
+      { key: "validita", label: "Validità della delega (opzionale)", placeholder: "Valida fino al 31 dicembre 2026" },
+      { key: "luogo_data", label: "Luogo e data di sottoscrizione", placeholder: "Roma, 09 aprile 2026" },
     ],
   },
 ];
@@ -159,7 +200,11 @@ const DelegaIAPage = () => {
   const [previewModalUrl, setPreviewModalUrl] = useState<string | null>(null);
   const [ocrText, setOcrText] = useState<string | null>(null);
   const [showOcrText, setShowOcrText] = useState(false);
+  const [firmaActive, setFirmaActive] = useState(false);
+  const [showSignatureModal, setShowSignatureModal] = useState(false);
   const attachInputRef = useRef<HTMLInputElement>(null);
+  const firmaRef = useRef<HTMLDivElement>(null);
+  const delegaPreviewRef = useRef<DelegaPreviewHandle>(null);
   const assistantRef = useRef<DelegaAssistantHandle>(null);
   const { extractTextFromFile, extracting } = useOcrExtract();
 
@@ -206,9 +251,27 @@ const DelegaIAPage = () => {
         setGeneratedText(data.text);
         toast.success("Delega generata!");
       }
-    } catch (err) {
-      console.error(err);
-      toast.error("Errore nella generazione");
+    } catch (err: unknown) {
+      console.error("generate-delega error:", err);
+      let msg = "Generazione fallita";
+
+      if (err && typeof err === "object") {
+        // FunctionsHttpError has a `.context` Response we can read
+        if ("context" in err) {
+          const ctx = (err as { context: Response }).context;
+          const status = ctx?.status ?? "?";
+          try {
+            const bodyText = await ctx?.clone?.().text?.();
+            msg = `HTTP ${status}: ${bodyText?.slice(0, 200) ?? "nessun dettaglio"}`;
+          } catch {
+            msg = `HTTP ${status}`;
+          }
+        } else if ("message" in err) {
+          msg = String((err as { message: unknown }).message);
+        }
+      }
+
+      toast.error(msg);
     }
     setGenerating(false);
   };
@@ -332,20 +395,64 @@ const DelegaIAPage = () => {
     if (!generatedText) return;
     const pdfBytes = await generatePdfBytes();
     if (!pdfBytes) return;
-    
+
     const blob = new Blob([pdfBytes], { type: "application/pdf" });
     const url = URL.createObjectURL(blob);
-    
-    const printWindow = window.open(url, "_blank");
-    if (!printWindow) {
-      toast.error("Impossibile aprire la finestra di stampa. Controlla il blocco popup.");
+
+    // Iframe nascosto: non viene bloccato dai browser come window.open dopo await
+    const iframe = document.createElement("iframe");
+    iframe.style.cssText =
+      "position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;opacity:0;";
+    iframe.src = url;
+    document.body.appendChild(iframe);
+
+    iframe.onload = () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {
+        toast.info(
+          "Impossibile avviare la stampa automatica. Usa Anteprima PDF e stampa dal browser.",
+        );
+      }
+      setTimeout(() => {
+        document.body.removeChild(iframe);
+        URL.revokeObjectURL(url);
+      }, 60_000);
+    };
+
+    iframe.onerror = () => {
+      toast.error("Errore nel caricamento del PDF per la stampa.");
+      document.body.removeChild(iframe);
       URL.revokeObjectURL(url);
-      return;
-    }
-    
-    // We let the browser's native PDF viewer handle the printing
-    // The URL object will be revoked after a delay to ensure the browser has time to load it
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    };
+  };
+
+  const handleFirma = () => {
+    setFirmaActive(true);
+    setTimeout(() => {
+      firmaRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+  };
+
+  const handleSignatureDrawn = (dataUrl: string) => {
+    const tempSig = {
+      id: `temp-${Date.now()}`,
+      name: "Firma disegnata",
+      image_data: dataUrl,
+    };
+    setSignatures((prev) => [...prev, tempSig]);
+    setShowSignatureModal(false);
+    delegaPreviewRef.current?.addSignature(tempSig);
+    setTimeout(() => {
+      document.getElementById("delega-preview-section")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 100);
+    toast.success(
+      "Firma aggiunta! Trascinala nella posizione desiderata nel documento in anteprima.",
+    );
   };
 
   const handleAttachFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -397,7 +504,7 @@ const DelegaIAPage = () => {
   // Template selection view
   if (!selectedTemplate) {
     return (
-      <div className="min-h-screen bg-background pb-24 pt-20 sm:pt-24">
+      <div className="min-h-screen pb-24 pt-20 sm:pt-24">
         <div className="max-w-7xl mx-auto px-4 py-6 sm:py-10 flex flex-col lg:flex-row gap-6">
           {/* Main content */}
           <div className="flex-1 space-y-6">
@@ -448,7 +555,7 @@ const DelegaIAPage = () => {
 
   // Form + generation view
   return (
-    <div className="min-h-screen bg-background pb-24 pt-20 sm:pt-24">
+    <div className="min-h-screen pb-24 pt-20 sm:pt-24">
       <div className="max-w-7xl mx-auto px-4 py-6 sm:py-10 flex flex-col lg:flex-row gap-6">
         {/* Main content */}
         <div className="flex-1 min-w-0 space-y-6">
@@ -569,16 +676,30 @@ const DelegaIAPage = () => {
           {/* Fields */}
           <div className="space-y-3">
             <h2 className="text-sm font-medium text-muted-foreground">Compila i dati</h2>
-            {selectedTemplate.fields.map((f) => (
-              <div key={f.key}>
-                <label className="text-sm font-medium text-foreground mb-1 block">{f.label}</label>
-                <Input
-                  placeholder={f.placeholder}
-                  value={fieldValues[f.key] || ""}
-                  onChange={(e) => setFieldValues((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                />
-              </div>
-            ))}
+            {selectedTemplate.fields.map((f) => {
+              const isCF = f.key.includes("_cf") || f.key === "cf";
+              return (
+                <div key={f.key}>
+                  {isCF ? (
+                    <CodiceFiscaleInput
+                      label={f.label}
+                      placeholder={f.placeholder}
+                      value={fieldValues[f.key] || ""}
+                      onChange={(val) => setFieldValues((prev) => ({ ...prev, [f.key]: val }))}
+                    />
+                  ) : (
+                    <>
+                      <label className="text-sm font-medium text-foreground mb-1 block">{f.label}</label>
+                      <Input
+                        placeholder={f.placeholder}
+                        value={fieldValues[f.key] || ""}
+                        onChange={(e) => setFieldValues((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                      />
+                    </>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
           <Button onClick={handleGenerate} disabled={generating} className="w-full gap-2">
@@ -622,8 +743,78 @@ const DelegaIAPage = () => {
             </div>
           )}
 
-          {/* Preview - always visible */}
+          {/* Sezione firma – appare quando si clicca "Firma" */}
+          <div ref={firmaRef} />
+          {firmaActive && generatedText && (
+            <div className="border border-primary/40 bg-primary/5 rounded-xl p-4 space-y-4 animate-in fade-in slide-in-from-top-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <PenTool className="w-4 h-4 text-primary" />
+                  <h3 className="font-semibold text-foreground">Apponi la tua firma</h3>
+                </div>
+                <Button variant="ghost" size="icon" onClick={() => setFirmaActive(false)}>
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+
+              <p className="text-sm text-muted-foreground">
+                Disegna una nuova firma oppure scegli una firma già salvata per aggiungerla al documento.
+                Dopo averla aggiunta, potrai trascinarla nella posizione desiderata nell'anteprima qui sotto.
+              </p>
+
+              <Button
+                variant="default"
+                className="gap-2 w-full"
+                onClick={() => setShowSignatureModal(true)}
+              >
+                <PenTool className="w-4 h-4" /> Disegna una firma
+              </Button>
+
+              {signatures.length > 0 && (
+                <div className="space-y-2">
+                  <label className="text-xs font-medium text-muted-foreground">
+                    Oppure usa una firma salvata:
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {signatures.map((sig) => (
+                      <button
+                        key={sig.id}
+                        onClick={() => {
+                          delegaPreviewRef.current?.addSignature(sig);
+                          setTimeout(() => {
+                            document
+                              .getElementById("delega-preview-section")
+                              ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                          }, 100);
+                          toast.success(
+                            "Firma aggiunta! Trascinala nel documento in anteprima.",
+                          );
+                        }}
+                        className="flex flex-col items-center gap-1 border border-border rounded-lg p-2 bg-background hover:border-primary hover:bg-primary/5 transition-colors"
+                      >
+                        <img
+                          src={sig.image_data}
+                          alt={sig.name}
+                          className="h-10 max-w-[120px] object-contain"
+                        />
+                        <span className="text-xs text-muted-foreground">{sig.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {signatures.length === 0 && (
+                <p className="text-xs text-amber-600 dark:text-amber-400">
+                  Non hai firme salvate. Usa il pulsante qui sopra per disegnarne una.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Preview documento */}
           <DelegaPreview
+            ref={delegaPreviewRef}
             title={selectedTemplate?.title || ""}
             text={generatedText}
             availableSignatures={signatures}
@@ -631,9 +822,9 @@ const DelegaIAPage = () => {
             onSignaturesConfirmed={handleSignaturesConfirmed}
           />
 
-          {/* Attachments - always visible */}
+          {/* Attachments + Azioni documento - always visible */}
           <div className="space-y-3 pb-32">
-            <label className="text-sm font-medium text-muted-foreground mb-2 block">Allegati</label>
+            <label className="text-sm font-medium text-muted-foreground mb-2 block">Allegati e azioni</label>
             <input
               ref={attachInputRef}
               type="file"
@@ -641,13 +832,45 @@ const DelegaIAPage = () => {
               className="hidden"
               onChange={handleAttachFiles}
             />
-            <Button
-              variant="outline"
-              onClick={() => attachInputRef.current?.click()}
-              className="gap-2 w-full"
-            >
-              <Paperclip className="w-4 h-4" /> Allega file
-            </Button>
+
+            {/* 4 action buttons in a 2x2 grid */}
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="outline"
+                onClick={() => attachInputRef.current?.click()}
+                className="gap-2 h-11"
+              >
+                <Paperclip className="w-4 h-4" /> Allega file
+              </Button>
+
+              <Button
+                variant="outline"
+                onClick={handlePreviewPdf}
+                disabled={!generatedText || downloading}
+                className="gap-2 h-11"
+              >
+                {downloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
+                Anteprima PDF
+              </Button>
+
+              <Button
+                variant="outline"
+                onClick={handlePrint}
+                disabled={!generatedText}
+                className="gap-2 h-11"
+              >
+                <Printer className="w-4 h-4" /> Stampa
+              </Button>
+
+              <Button
+                variant={firmaActive ? "default" : "outline"}
+                disabled={!generatedText}
+                onClick={handleFirma}
+                className="gap-2 h-11"
+              >
+                <PenTool className="w-4 h-4" /> Firma
+              </Button>
+            </div>
             {attachments.length > 0 && (
               <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {attachments.map((file, i) => (
@@ -703,6 +926,12 @@ const DelegaIAPage = () => {
           fieldLabels={selectedTemplate.fields.map((f) => f.label)}
         />
       </div>
+
+      <SignatureCanvasModal
+        open={showSignatureModal}
+        onClose={() => setShowSignatureModal(false)}
+        onConfirm={handleSignatureDrawn}
+      />
 
       <Dialog open={showPreviewModal} onOpenChange={(open) => {
         setShowPreviewModal(open);

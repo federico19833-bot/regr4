@@ -546,7 +546,7 @@ const CreateTextPage = () => {
   );
 
   return (
-    <div className="min-h-screen bg-background pb-32 pt-20 sm:pt-24">
+    <div className="min-h-screen pb-32 pt-20 sm:pt-24">
       <div className="max-w-6xl mx-auto px-4 py-6">
         <div className="flex items-center gap-3 mb-6">
           <Button variant="ghost" size="icon" onClick={() => navigate("/")}>

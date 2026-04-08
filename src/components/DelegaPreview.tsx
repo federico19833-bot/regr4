@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useMemo, useEffect } from "react";
+import { useState, useRef, useCallback, useEffect, forwardRef, useImperativeHandle } from "react";
 import { Eye, Plus, Trash2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -11,6 +11,10 @@ interface PlacedSignature {
 }
 
 
+export interface DelegaPreviewHandle {
+  addSignature: (sig: { id: string; image_data: string }) => void;
+}
+
 interface DelegaPreviewProps {
   title: string;
   text: string;
@@ -21,7 +25,7 @@ interface DelegaPreviewProps {
 
 const A4_WIDTH = 595;
 const A4_HEIGHT = 842;
-const SCALE_DEFAULT = 0.85;
+const SCALE_DEFAULT = 0.9;
 const SIG_MIN_WIDTH = 60;
 const SIG_MAX_WIDTH = 450;
 
@@ -50,7 +54,7 @@ const AttachmentPreviews = ({ attachments }: { attachments: File[] }) => {
   );
 };
 
-const DelegaPreview = ({ title, text, availableSignatures, attachments, onSignaturesConfirmed }: DelegaPreviewProps) => {
+const DelegaPreview = forwardRef<DelegaPreviewHandle, DelegaPreviewProps>(({ title, text, availableSignatures, attachments, onSignaturesConfirmed }, ref) => {
   const [placedSigs, setPlacedSigs] = useState<PlacedSignature[]>([]);
   const [confirmedIds, setConfirmedIds] = useState<Set<string>>(new Set());
   const [dragMode, setDragMode] = useState<DragMode>(null);
@@ -59,18 +63,22 @@ const DelegaPreview = ({ title, text, availableSignatures, attachments, onSignat
   const resizeStartRef = useRef({ mouseX: 0, startWidth: 0 });
   const [scale, setScale] = useState(SCALE_DEFAULT);
 
-  // Responsive scale adjustment
+  // Responsive scale adjustment – based on the paper wrapper width
+  const paperWrapperRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     const updateScale = () => {
-      if (!containerRef.current?.parentElement) return;
-      const parentWidth = containerRef.current.parentElement.clientWidth - 32; // 32px for padding
-      const newScale = Math.min(SCALE_DEFAULT, parentWidth / A4_WIDTH);
-      setScale(newScale);
+      const parent = paperWrapperRef.current;
+      if (!parent) return;
+      // padding 8px (p-2) or 16px (sm:p-4) on each side
+      const available = parent.clientWidth - 32;
+      setScale(Math.min(SCALE_DEFAULT, available / A4_WIDTH));
     };
 
     updateScale();
-    window.addEventListener("resize", updateScale);
-    return () => window.removeEventListener("resize", updateScale);
+    const ro = new ResizeObserver(updateScale);
+    if (paperWrapperRef.current) ro.observe(paperWrapperRef.current);
+    return () => ro.disconnect();
   }, []);
 
   const getRelativePos = useCallback((clientX: number, clientY: number) => {
@@ -92,6 +100,8 @@ const DelegaPreview = ({ title, text, availableSignatures, attachments, onSignat
     };
     setPlacedSigs((prev) => [...prev, newPlaced]);
   };
+
+  useImperativeHandle(ref, () => ({ addSignature }));
 
   const removeSignature = (sigId: string) => {
     setPlacedSigs((prev) => prev.filter((s) => s.id !== sigId));
@@ -165,54 +175,94 @@ const DelegaPreview = ({ title, text, availableSignatures, attachments, onSignat
 
   const handlePointerUp = () => setDragMode(null);
 
-  const hasText = text.trim().length > 0;
+  const hasText = (text ?? "").trim().length > 0;
+
+  /** Escape HTML characters then replace leftover [brackets] with underline spans */
+  const safeHtml = (raw: string) =>
+    raw
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\[([^\]]*)\]/g, "<span style='border-bottom:1px solid #888;padding:0 18px;'>&nbsp;</span>");
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" id="delega-preview-section">
       <div className="flex items-center gap-2">
         <Eye className="w-4 h-4 text-primary" />
         <h3 className="text-sm font-semibold text-foreground">Anteprima documento</h3>
       </div>
 
-      <div className="border border-border rounded-xl overflow-hidden bg-muted/30 p-2 sm:p-4 flex justify-center">
+      <div
+        ref={paperWrapperRef}
+        className="border border-border rounded-xl overflow-hidden bg-muted/30 p-2 sm:p-4 flex justify-center"
+      >
+        {/* Paper sheet – width fixed, height grows with content */}
         <div
-          ref={containerRef}
           className="relative bg-white shadow-lg select-none"
-          style={{
-            width: A4_WIDTH * scale,
-            height: A4_HEIGHT * scale,
-            overflow: "hidden",
-          }}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
+          style={{ width: A4_WIDTH * scale }}
         >
+          {/* ── Document text content ──
+              zoom scales both layout & visual size, so the container height
+              automatically matches the actual text length. */}
           <div
-            className="absolute inset-0 origin-top-left"
             style={{
+              zoom: scale,
               width: A4_WIDTH,
-              height: A4_HEIGHT,
-              transform: `scale(${scale})`,
-              padding: 50,
-              fontFamily: "Arial, sans-serif",
-              fontSize: 11,
-              lineHeight: "16px",
+              minHeight: A4_HEIGHT,
+              boxSizing: "border-box",
+              fontFamily: "'Times New Roman', Times, serif",
+              fontSize: 11.5,
+              lineHeight: "19px",
               color: "#1a1a2e",
+              backgroundColor: "#fff",
             }}
           >
             {hasText ? (
               <>
-                <h1 style={{ fontSize: 16, fontWeight: 700, marginBottom: 20 }}>
-                  DELEGA - {title.toUpperCase()}
-                </h1>
-                <div style={{ whiteSpace: "pre-wrap" }}>{text}</div>
+                {/* Header bar */}
+                <div style={{ height: 6, backgroundColor: "#1a1a2e" }} />
+                <div style={{ padding: "40px 52px 56px 52px" }}>
+                  {/* Body text – strip any residual [brackets] just in case */}
+                  <div
+                    style={{ whiteSpace: "pre-wrap", textAlign: "justify" }}
+                    dangerouslySetInnerHTML={{ __html: safeHtml(text ?? "") }}
+                  />
+                </div>
               </>
             ) : (
-              <div style={{ color: "#aaa", textAlign: "center", marginTop: 200 }}>
-                Genera il testo per vedere l'anteprima
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  height: A4_HEIGHT,
+                  gap: 12,
+                  color: "#bbb",
+                }}
+              >
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                  <line x1="16" y1="13" x2="8" y2="13"/>
+                  <line x1="16" y1="17" x2="8" y2="17"/>
+                  <polyline points="10 9 9 9 8 9"/>
+                </svg>
+                <span style={{ fontSize: 12 }}>Genera il testo per vedere l'anteprima</span>
               </div>
             )}
           </div>
 
+          {/* ── Signature overlay ──
+              Separate from the zoomed content so signature coordinates
+              stay in screen-scaled space (sig.x * scale, sig.y * scale). */}
+          <div
+            ref={containerRef}
+            className="absolute inset-0"
+            style={{ pointerEvents: placedSigs.length > 0 ? "auto" : "none" }}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+          >
           {/* Placed signatures */}
           {placedSigs.map((sig) => {
             const isActive = dragMode?.sigId === sig.id;
@@ -288,8 +338,9 @@ const DelegaPreview = ({ title, text, availableSignatures, attachments, onSignat
               </div>
             );
           })}
-        </div>
-      </div>
+          </div> {/* end signature overlay */}
+        </div>   {/* end paper sheet */}
+      </div>     {/* end paperWrapperRef */}
 
       {/* Add signature buttons */}
       {availableSignatures.length > 0 && (
@@ -332,7 +383,9 @@ const DelegaPreview = ({ title, text, availableSignatures, attachments, onSignat
       )}
     </div>
   );
-};
+});
+
+DelegaPreview.displayName = "DelegaPreview";
 
 export { DelegaPreview };
 export type { DelegaPreviewProps, PlacedSignature };

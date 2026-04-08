@@ -1,70 +1,127 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
 };
 
-serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
 
   try {
-    const { templateType, fields } = await req.json();
+    const body = await req.json().catch(() => null);
 
-    if (!templateType || !fields) {
-      return new Response(JSON.stringify({ error: "templateType and fields are required" }), {
-        status: 400,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    if (!body || !body.templateType || !body.fields) {
+      return new Response(
+        JSON.stringify({ error: "Parametri mancanti: templateType e fields sono obbligatori" }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
     }
+
+    const { templateType, fields } = body;
 
     const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
-    if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
-
-    const prompt = `Genera il testo di una delega formale in italiano di tipo "${templateType}".
-I dati forniti sono i seguenti:
-${Object.entries(fields).map(([k, v]) => `- ${k}: ${v}`).join("\n")}
-
-Il testo deve essere professionale, pronto per essere firmato. 
-Includi i segnaposto per i dati mancanti usando le parentesi quadre (es. [Data], [Firma]).
-Restituisci solo il testo della delega, senza commenti aggiuntivi.`;
-
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        contents: [{
-          parts: [{ text: prompt }]
-        }],
-        generationConfig: {
-          temperature: 0.5,
-          maxOutputTokens: 2048,
-        }
-      }),
-    });
-
-    if (!response.ok) {
-      const t = await response.text();
-      console.error("Gemini API error:", response.status, t);
-      return new Response(JSON.stringify({ error: `Gemini API Error: ${response.status} - ${t}` }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    if (!GEMINI_API_KEY) {
+      return new Response(
+        JSON.stringify({ error: "GEMINI_API_KEY non configurata nel progetto Supabase" }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
     }
 
-    const data = await response.json();
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    // Keep only non-empty fields
+    const filledFields = Object.entries(fields as Record<string, string>).filter(
+      ([_k, v]) => String(v ?? "").trim() !== "",
+    );
+
+    const prompt = `Sei un avvocato italiano esperto in diritto civile e redazione di atti legali. Redigi un documento formale di tipo "${templateType}" in italiano giuridico corretto.
+
+${
+  filledFields.length > 0
+    ? `Dati forniti dal cliente (usa SOLO questi, ignora tutto il resto):\n${filledFields.map(([k, v]) => `- ${k}: ${v}`).join("\n")}`
+    : "Nessun dato fornito: redigi il documento omettendo completamente i riferimenti a dati personali."
+}
+
+ISTRUZIONI OBBLIGATORIE:
+1. DATI MANCANTI — REGOLA ASSOLUTA: Se un'informazione non è stata fornita nell'elenco sopra, NON inserirla nel documento in nessuna forma. Non usare trattini, spazi vuoti, puntini, parentesi o qualsiasi altro segnaposto. Costruisci le frasi in modo da non richiedere quel dato (es. se manca la data di nascita, scrivi solo "Mario Rossi, codice fiscale XYZ, residente in…" senza menzionare la nascita).
+2. STRUTTURA: Segui la struttura tipica di un atto legale italiano:
+   - Apertura con identificazione delle parti usando SOLO i dati disponibili
+   - Corpo con oggetto e poteri conferiti
+   - Clausola di ratifica
+   - Chiusura con luogo/data (se forniti) e spazio per firma
+3. LINGUAGGIO: Usa il registro formale giuridico italiano ("il/la sottoscritto/a", "con la presente scrittura privata", "delega e conferisce ogni e più ampio mandato", "ratificando fin d'ora quanto operato").
+4. GENERE: Deduci maschile/femminile dal nome e usa la concordanza corretta in modo naturale, senza simboli.
+5. DIVIETI ASSOLUTI: NON usare [ ] né ( ) come segnaposto. NON inserire trattini o righe vuote per dati mancanti. NON aggiungere titoli prima del corpo. NON usare markdown. NON aggiungere commenti o note.
+6. OUTPUT: Restituisci SOLO il testo del documento, pronto per essere stampato e firmato.`;
+
+    // Try models in order; if one returns 429 move to the next
+    const MODELS = [
+      "gemini-2.5-flash",
+      "gemini-2.0-flash",
+      "gemini-2.0-flash-lite",
+    ];
+
+    const requestBody = JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.5, maxOutputTokens: 2048 },
+    });
+
+    let rawBody = "";
+    let geminiRes: Response | null = null;
+
+    for (const model of MODELS) {
+      geminiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: requestBody },
+      );
+      rawBody = await geminiRes.text();
+
+      if (geminiRes.status !== 429) break; // success or non-quota error → stop
+
+      console.warn(`Model ${model} returned 429, trying next...`);
+    }
+
+    if (!geminiRes!.ok) {
+      console.error(`Gemini ${geminiRes!.status}:`, rawBody);
+      const isQuota = geminiRes!.status === 429;
+      return new Response(
+        JSON.stringify({
+          error: isQuota
+            ? "Quota API Gemini esaurita. Attendi qualche minuto oppure attiva la fatturazione su https://aistudio.google.com"
+            : `Gemini API errore ${geminiRes!.status}: ${rawBody.slice(0, 300)}`,
+        }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    let parsed: { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+    try {
+      parsed = JSON.parse(rawBody);
+    } catch {
+      return new Response(
+        JSON.stringify({ error: `Risposta Gemini non valida: ${rawBody.slice(0, 200)}` }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    const text = parsed.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    if (!text) {
+      return new Response(
+        JSON.stringify({ error: `Gemini ha restituito risposta vuota. Raw: ${rawBody.slice(0, 200)}` }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
 
     return new Response(JSON.stringify({ text }), {
+      status: 200,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
-    console.error("generate-delega error:", e);
-    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("generate-delega unhandled error:", msg);
+    return new Response(
+      JSON.stringify({ error: `Errore interno: ${msg}` }),
+      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
   }
 });

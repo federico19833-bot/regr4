@@ -17,6 +17,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { supabase } from "@/integrations/supabase/client";
+import { isConfiguredAdminOwnerEmail } from "@/lib/admin-access";
 import { useOcrExtract } from "@/hooks/useOcrExtract";
 
 interface AdminUser {
@@ -130,14 +131,14 @@ const AdminPage = () => {
 
   if (authLoading || adminCheckLoading || !user || !isAdmin) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="min-h-screen flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background pb-24 pt-12 sm:pt-14">
+    <div className="min-h-screen pb-24 pt-12 sm:pt-14">
       <div className="max-w-6xl mx-auto px-3 sm:px-6 py-6 sm:py-10 space-y-6">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="icon" onClick={() => navigate("/")}> 
@@ -185,7 +186,7 @@ const AdminPage = () => {
                       <TableCell className="font-medium text-sm max-w-[220px] truncate">{u.email}</TableCell>
                       <TableCell className="hidden sm:table-cell text-sm">{u.profile?.display_name || "—"}</TableCell>
                       <TableCell className="hidden md:table-cell">
-                        {u.roles.includes("admin") || u.email.toLowerCase() === import.meta.env.VITE_ADMIN_OWNER_EMAILS?.toLowerCase() ? (
+                        {u.roles.includes("admin") || isConfiguredAdminOwnerEmail(u.email) ? (
                           <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 bg-red-100 px-2 py-0.5 rounded-full">
                             <Shield className="w-3 h-3" /> Admin
                           </span>
@@ -230,8 +231,8 @@ const AdminPage = () => {
                 const input = document.createElement("input");
                 input.type = "file";
                 input.accept = "image/*,application/pdf";
-                input.onchange = async (e: any) => {
-                  const file = e.target.files?.[0];
+                input.onchange = async (e: Event) => {
+                  const file = (e.target as HTMLInputElement).files?.[0];
                   if (file) {
                     const text = await extractTextFromFile(file);
                     if (text) {

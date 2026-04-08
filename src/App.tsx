@@ -23,6 +23,7 @@ import BottomNav from "./components/BottomNav.tsx";
 import CookieConsentBanner from "./components/CookieConsentBanner.tsx";
 import RequireAuth from "./components/RequireAuth.tsx";
 import NotFound from "./pages/NotFound.tsx";
+import AuroraBackground from "./components/AuroraBackground.tsx";
 
 const queryClient = new QueryClient();
 
@@ -34,25 +35,30 @@ const App = () => (
       <BrowserRouter>
         <LanguageProvider>
           <AuthProvider>
-            <TopNav />
-            <Routes>
-              <Route path="/" element={<Index />} />
-              <Route path="/sign" element={<SignDocumentPage />} />
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-              <Route path="/reset-password" element={<ResetPasswordPage />} />
-              <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
-              <Route path="/signatures" element={<RequireAuth><SignaturesPage /></RequireAuth>} />
-              <Route path="/create-text" element={<RequireAuth><CreateTextPage /></RequireAuth>} />
-              <Route path="/delega-ia" element={<RequireAuth><DelegaIAPage /></RequireAuth>} />
-              <Route path="/admin" element={<RequireAuth><AdminPage /></RequireAuth>} />
-              <Route path="/privacy" element={<PrivacyPolicyPage />} />
-              <Route path="/terms" element={<TermsPage />} />
-              <Route path="/cookies" element={<CookiePolicyPage />} />
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-            <CookieConsentBanner />
-            <BottomNav />
+            <div className="relative isolate min-h-svh bg-transparent text-foreground dark">
+              <AuroraBackground />
+              <div className="relative z-10">
+                <TopNav />
+                <Routes>
+                  <Route path="/" element={<Index />} />
+                  <Route path="/sign" element={<SignDocumentPage />} />
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                  <Route path="/reset-password" element={<ResetPasswordPage />} />
+                  <Route path="/profile" element={<RequireAuth><ProfilePage /></RequireAuth>} />
+                  <Route path="/signatures" element={<RequireAuth><SignaturesPage /></RequireAuth>} />
+                  <Route path="/create-text" element={<RequireAuth><CreateTextPage /></RequireAuth>} />
+                  <Route path="/delega-ia" element={<RequireAuth><DelegaIAPage /></RequireAuth>} />
+                  <Route path="/admin" element={<RequireAuth><AdminPage /></RequireAuth>} />
+                  <Route path="/privacy" element={<PrivacyPolicyPage />} />
+                  <Route path="/terms" element={<TermsPage />} />
+                  <Route path="/cookies" element={<CookiePolicyPage />} />
+                  <Route path="*" element={<NotFound />} />
+                </Routes>
+                <CookieConsentBanner />
+                <BottomNav />
+              </div>
+            </div>
           </AuthProvider>
         </LanguageProvider>
       </BrowserRouter>

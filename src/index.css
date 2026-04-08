@@ -120,3 +120,405 @@ All colors MUST be HSL.
     -webkit-overflow-scrolling: touch;
   }
 }
+
+@layer utilities {
+  /* ── FirmaDoc Logo animations ─────────────────────────────────────── */
+
+  @keyframes logoRingSpin {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+  }
+
+  @keyframes logoPulse {
+    0%, 100% { opacity: 0.65; transform: scale(1); }
+    50%      { opacity: 1;    transform: scale(1.06); }
+  }
+
+  /* Signature draws from left (dashoffset=42 → 0) then erases right (→ -42) */
+  @keyframes logoSignDraw {
+    0%   { stroke-dasharray: 42 44; stroke-dashoffset:  42; opacity: 0; }
+    12%  { opacity: 1; }
+    52%  { stroke-dasharray: 42 44; stroke-dashoffset:   0; opacity: 1; }
+    72%  { stroke-dasharray: 42 44; stroke-dashoffset:   0; opacity: 1; }
+    95%  { stroke-dasharray: 42 44; stroke-dashoffset: -42; opacity: 0; }
+    100% { stroke-dasharray: 42 44; stroke-dashoffset: -42; opacity: 0; }
+  }
+
+  @keyframes logoDotPulse {
+    0%,  11% { opacity: 0; transform: scale(0.5); }
+    55%, 72% { opacity: 1; transform: scale(1);   }
+    96%, 100%{ opacity: 0; transform: scale(0.5); }
+  }
+
+  @keyframes logoTextShimmer {
+    0%   { background-position: 200% center; }
+    100% { background-position: -200% center; }
+  }
+
+  .logo-ring-spin {
+    animation: logoRingSpin 7s linear infinite;
+  }
+
+  .logo-pulse {
+    animation: logoPulse 3.2s ease-in-out infinite;
+  }
+
+  .logo-sign-draw {
+    animation: logoSignDraw 3.4s ease-in-out infinite;
+  }
+
+  .logo-dot-pulse {
+    animation: logoDotPulse 3.4s ease-in-out infinite;
+    transform-origin: center;
+  }
+
+  .logo-text-shimmer {
+    background: linear-gradient(90deg,
+      #00ff99 0%,
+      #00d4ff 35%,
+      #a855f7 65%,
+      #00ff99 100%);
+    background-size: 300% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+    animation: logoTextShimmer 4s linear infinite;
+  }
+
+  .logo-subtitle {
+    color: rgba(0, 255, 153, 0.50);
+    letter-spacing: 0.20em;
+  }
+
+  /* ── Hero image animations ────────────────────────────────────────── */
+
+  @keyframes heroRingSpin {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+  }
+
+  @keyframes heroImgFloat {
+    0%,  100% { transform: translateY(0px);   }
+    50%        { transform: translateY(-14px); }
+  }
+
+  @keyframes heroGlowPulse {
+    0%,  100% { opacity: 0.60; transform: scale(1);    }
+    50%        { opacity: 1;   transform: scale(1.10); }
+  }
+
+  /* orbit: CSS custom-prop --orbit-r set per-class, overridden at breakpoints */
+  @keyframes heroOrbit {
+    from { transform: rotate(0deg)   translateX(var(--orbit-r)) rotate(0deg);   }
+    to   { transform: rotate(360deg) translateX(var(--orbit-r)) rotate(-360deg); }
+  }
+
+  @keyframes heroSparkleFlash {
+    0%,  100% { opacity: 0.55; transform: scale(0.85); }
+    50%        { opacity: 1;   transform: scale(1.2);  }
+  }
+
+  /* wrapper: floats as a unit */
+  .hero-img-wrap {
+    position: relative;
+    overflow: visible;
+    animation: heroImgFloat 5s ease-in-out infinite;
+  }
+
+  /* outer spinning ring (conic gradient + mask to hollow it out) */
+  .hero-ring-outer {
+    position: absolute;
+    inset: -18px;
+    border-radius: 9999px;
+    background: conic-gradient(
+      from 0deg,
+      rgba(0,255,153,0.80)   0deg,
+      rgba(0,212,255,0.60) 120deg,
+      rgba(168,85,247,0.40) 210deg,
+      transparent           270deg,
+      transparent           340deg,
+      rgba(0,255,153,0.80) 360deg
+    );
+    animation: heroRingSpin 9s linear infinite;
+    mask-image: radial-gradient(circle, transparent 82%, black 83.5%, black 100%);
+    -webkit-mask-image: radial-gradient(circle, transparent 82%, black 83.5%, black 100%);
+  }
+
+  /* inner spinning ring (thinner, opposite direction, faster) */
+  .hero-ring-inner {
+    position: absolute;
+    inset: -7px;
+    border-radius: 9999px;
+    background: conic-gradient(
+      from 180deg,
+      rgba(168,85,247,0.60)  0deg,
+      transparent            90deg,
+      rgba(0,212,255,0.50)  180deg,
+      transparent           260deg
+    );
+    animation: heroRingSpin 5.5s linear infinite reverse;
+    mask-image: radial-gradient(circle, transparent 87%, black 88%, black 100%);
+    -webkit-mask-image: radial-gradient(circle, transparent 87%, black 88%, black 100%);
+  }
+
+  /* pulsing radial glow behind the image */
+  .hero-glow-disc {
+    position: absolute;
+    inset: -5%;
+    border-radius: 9999px;
+    background: radial-gradient(
+      circle,
+      rgba(0,255,153,0.14)  0%,
+      rgba(0,212,255,0.08) 50%,
+      transparent           80%
+    );
+    filter: blur(10px);
+    animation: heroGlowPulse 3.5s ease-in-out infinite;
+  }
+
+  /* orbit arm anchored at center, zero-size, rotates carrying the dot */
+  .hero-orbit-arm-inner {
+    --orbit-r: 80px;
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 0; height: 0;
+    animation: heroOrbit 8s linear infinite;
+  }
+
+  .hero-orbit-arm-outer {
+    --orbit-r: 104px;
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 0; height: 0;
+    animation: heroOrbit 13s linear infinite;
+  }
+
+  @media (min-width: 640px) {
+    .hero-ring-outer { inset: -26px; }
+    .hero-ring-inner { inset: -10px; }
+    .hero-orbit-arm-inner { --orbit-r: 152px; }
+    .hero-orbit-arm-outer { --orbit-r: 188px; }
+  }
+
+  @media (min-width: 768px) {
+    .hero-ring-outer { inset: -30px; }
+    .hero-ring-inner { inset: -11px; }
+    .hero-orbit-arm-inner { --orbit-r: 170px; }
+    .hero-orbit-arm-outer { --orbit-r: 208px; }
+  }
+
+  /* the tiny dot sitting at the tip of the orbit arm */
+  .hero-sparkle-dot {
+    position: absolute;
+    border-radius: 9999px;
+    animation: heroSparkleFlash 2s ease-in-out infinite;
+  }
+
+  /* floating image with aurora drop-shadow */
+  .hero-img-main {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    height: 100%;
+    filter:
+      drop-shadow(0 0 16px rgba(0,212,255,0.22))
+      drop-shadow(0 8px 32px rgba(0,0,0,0.50));
+    transition: transform 0.5s ease, filter 0.5s ease;
+  }
+
+  .hero-img-main:hover {
+    transform: scale(1.10) rotate(3deg);
+    filter:
+      drop-shadow(0 0 28px rgba(0,255,153,0.35))
+      drop-shadow(0 0 60px rgba(0,212,255,0.20))
+      drop-shadow(0 10px 40px rgba(0,0,0,0.55));
+  }
+
+
+  @keyframes aurora-drift-1 {
+    0% { transform: translate3d(-6%, -8%, 0) rotate(0deg) scale(1); }
+    50% { transform: translate3d(6%, 4%, 0) rotate(12deg) scale(1.05); }
+    100% { transform: translate3d(-6%, -8%, 0) rotate(0deg) scale(1); }
+  }
+
+  @keyframes aurora-drift-2 {
+    0% { transform: translate3d(8%, 6%, 0) rotate(0deg) scale(1.02); }
+    50% { transform: translate3d(-6%, -4%, 0) rotate(-10deg) scale(1.06); }
+    100% { transform: translate3d(8%, 6%, 0) rotate(0deg) scale(1.02); }
+  }
+
+  @keyframes aurora-hue {
+    0% { filter: hue-rotate(0deg) saturate(120%); }
+    50% { filter: hue-rotate(22deg) saturate(140%); }
+    100% { filter: hue-rotate(0deg) saturate(120%); }
+  }
+
+  @keyframes aurora-grain {
+    0% { transform: translate3d(0, 0, 0); }
+    20% { transform: translate3d(-2%, 1%, 0); }
+    40% { transform: translate3d(1%, -1%, 0); }
+    60% { transform: translate3d(2%, 2%, 0); }
+    80% { transform: translate3d(-1%, -2%, 0); }
+    100% { transform: translate3d(0, 0, 0); }
+  }
+
+  @keyframes aurora-twinkle {
+    0%, 100% { opacity: 0.35; }
+    50% { opacity: 0.65; }
+  }
+
+  @keyframes aurora-curtains {
+    0% { background-position: 0% 0%; transform: translate3d(0, 0, 0); }
+    50% { background-position: 100% 50%; transform: translate3d(0, -1%, 0); }
+    100% { background-position: 0% 0%; transform: translate3d(0, 0, 0); }
+  }
+
+  @keyframes aurora-particles {
+    0% { background-position: 0 0, 0 0, 0 0, 0 0; }
+    50% { background-position: 120px -80px, -140px 60px, 90px 120px, -60px -140px; }
+    100% { background-position: 0 0, 0 0, 0 0, 0 0; }
+  }
+
+  .aurora-parallax {
+    --ax: var(--aurora-px, 0);
+    --ay: var(--aurora-py, 0);
+    --as: var(--aurora-scroll, 0);
+    transform:
+      translate3d(calc(var(--ax) * 18px), calc(var(--ay) * 12px), 0)
+      rotate(calc(var(--ax) * 0.9deg));
+    filter: saturate(calc(1 + (var(--as) * 0.12)));
+    will-change: transform, filter;
+  }
+
+  .aurora-base {
+    background-image:
+      radial-gradient(1200px circle at 20% -10%, hsl(162 86% 55% / 0.22), transparent 55%),
+      radial-gradient(1100px circle at 85% 10%, hsl(274 90% 65% / 0.16), transparent 58%),
+      radial-gradient(900px circle at 55% 110%, hsl(var(--primary) / 0.16), transparent 58%),
+      linear-gradient(180deg, hsl(220 60% 99% / 0.9) 0%, hsl(var(--background) / 0.92) 55%, hsl(var(--background) / 0.98) 100%);
+  }
+
+  .aurora-blob {
+    opacity: 0.92;
+    filter: blur(56px) saturate(190%);
+    mix-blend-mode: multiply;
+    will-change: transform, filter;
+  }
+
+  .aurora-blob-1 {
+    background:
+      radial-gradient(closest-side at 35% 30%, hsl(162 86% 55% / 0.62), transparent 70%),
+      radial-gradient(closest-side at 70% 60%, hsl(var(--primary) / 0.52), transparent 72%),
+      radial-gradient(closest-side at 55% 75%, hsl(274 90% 65% / 0.44), transparent 70%),
+      linear-gradient(120deg, transparent 0%, hsl(162 86% 55% / 0.22) 32%, hsl(274 90% 65% / 0.18) 58%, transparent 85%);
+    animation: aurora-drift-1 18s ease-in-out infinite, aurora-hue 14s ease-in-out infinite;
+  }
+
+  .aurora-blob-2 {
+    background:
+      radial-gradient(closest-side at 55% 35%, hsl(274 90% 65% / 0.56), transparent 72%),
+      radial-gradient(closest-side at 35% 60%, hsl(162 86% 55% / 0.42), transparent 70%),
+      radial-gradient(closest-side at 75% 70%, hsl(var(--primary) / 0.38), transparent 70%),
+      linear-gradient(95deg, transparent 0%, hsl(var(--primary) / 0.20) 30%, hsl(162 86% 55% / 0.18) 60%, transparent 85%);
+    animation: aurora-drift-2 22s ease-in-out infinite, aurora-hue 16s ease-in-out infinite;
+  }
+
+  .aurora-stars {
+    opacity: 0.55;
+    mix-blend-mode: overlay;
+    background-image:
+      radial-gradient(circle at 12px 18px, hsl(0 0% 100% / 0.55) 1px, transparent 1.4px),
+      radial-gradient(circle at 42px 62px, hsl(0 0% 100% / 0.35) 1px, transparent 1.6px),
+      radial-gradient(circle at 78px 28px, hsl(0 0% 100% / 0.45) 1px, transparent 1.5px),
+      radial-gradient(circle at 112px 94px, hsl(0 0% 100% / 0.30) 1px, transparent 1.6px);
+    background-size: 160px 140px, 220px 190px, 280px 240px, 360px 320px;
+    background-position: 0 0, 80px 40px, 120px 90px, 40px 120px;
+    animation: aurora-twinkle 6.5s ease-in-out infinite;
+  }
+
+  .aurora-curtains {
+    opacity: 0.58;
+    mix-blend-mode: multiply;
+    background-image:
+      repeating-linear-gradient(
+        115deg,
+        hsl(162 86% 55% / 0.45) 0px,
+        hsl(162 86% 55% / 0.0) 18px,
+        hsl(274 90% 65% / 0.34) 34px,
+        hsl(274 90% 65% / 0.0) 62px
+      );
+    background-size: 260px 260px;
+    filter: blur(6px) saturate(220%);
+    mask-image: radial-gradient(circle at 50% 26%, black 0%, black 60%, transparent 82%);
+    animation: aurora-curtains 14s ease-in-out infinite;
+  }
+
+  .aurora-particles {
+    opacity: 0.28;
+    mix-blend-mode: overlay;
+    background-image:
+      radial-gradient(circle at 18% 30%, hsl(162 86% 55% / 0.22) 0 2px, transparent 3px),
+      radial-gradient(circle at 72% 22%, hsl(274 90% 65% / 0.18) 0 2px, transparent 3px),
+      radial-gradient(circle at 55% 68%, hsl(var(--primary) / 0.16) 0 2px, transparent 3px),
+      radial-gradient(circle at 35% 78%, hsl(0 0% 100% / 0.10) 0 1px, transparent 2px);
+    background-size: 240px 220px, 280px 260px, 320px 300px, 220px 200px;
+    animation: aurora-particles 18s ease-in-out infinite;
+    transform: translate3d(calc(var(--aurora-px, 0) * -10px), calc(var(--aurora-py, 0) * -8px), 0);
+    will-change: transform, background-position;
+    mask-image: radial-gradient(circle at 50% 30%, black 0%, black 55%, transparent 85%);
+  }
+
+  .aurora-grain {
+    opacity: 0.08;
+    background-image:
+      radial-gradient(circle at 1px 1px, hsl(0 0% 100% / 0.16) 1px, transparent 0);
+    background-size: 4px 4px;
+    mix-blend-mode: overlay;
+    animation: aurora-grain 10s steps(6, end) infinite;
+  }
+
+  .aurora-vignette {
+    background:
+      radial-gradient(80% 65% at 50% 30%, transparent 0%, hsl(var(--background) / 0.35) 68%, hsl(var(--background) / 0.85) 100%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .aurora-blob-1,
+    .aurora-blob-2,
+    .aurora-grain,
+    .aurora-stars,
+    .aurora-curtains,
+    .aurora-particles {
+      animation: none;
+    }
+  }
+
+  .dark .aurora-base {
+    background-image:
+      radial-gradient(1200px circle at 20% -10%, hsl(162 86% 55% / 0.14), transparent 55%),
+      radial-gradient(1200px circle at 85% 10%, hsl(274 90% 65% / 0.12), transparent 58%),
+      radial-gradient(1100px circle at 50% 110%, hsl(var(--primary) / 0.10), transparent 58%),
+      radial-gradient(1000px circle at 50% 40%, hsl(222 47% 5% / 0.0) 0%, hsl(222 47% 5% / 0.92) 70%, hsl(222 47% 5% / 0.98) 100%);
+  }
+
+  .dark .aurora-blob {
+    mix-blend-mode: screen;
+    opacity: 0.8;
+  }
+
+  .dark .aurora-stars {
+    opacity: 0.35;
+    mix-blend-mode: screen;
+  }
+
+  .dark .aurora-curtains {
+    opacity: 0.32;
+    mix-blend-mode: screen;
+  }
+
+  .dark .aurora-particles {
+    opacity: 0.18;
+    mix-blend-mode: screen;
+  }
+}

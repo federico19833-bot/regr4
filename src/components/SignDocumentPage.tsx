@@ -216,7 +216,7 @@ const SignDocumentPage = () => {
       : sigConfirmed;
 
   return (
-    <div className="min-h-screen bg-background pb-24 pt-20 sm:pt-24">
+    <div className="min-h-screen pb-24 pt-20 sm:pt-24">
       <div className="max-w-6xl mx-auto px-4 py-6 sm:py-10">
         <div className="flex-1 space-y-6 sm:space-y-8">
           <div className="flex items-center gap-3 min-w-0">

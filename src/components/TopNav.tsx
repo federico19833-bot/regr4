@@ -1,11 +1,11 @@
-import { Home, Archive, Shield, User, LogOut, FileText, Bot } from "lucide-react";
+import { Home, Archive, Shield, User, LogOut } from "lucide-react";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useLanguage } from "@/contexts/LanguageContext";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
-import pdfSignIcon from "@/assets/pdf-sign-icon.png";
+import FirmaDocLogo from "@/components/FirmaDocLogo";
 
 const TopNav = () => {
   const navigate = useNavigate();
@@ -33,13 +33,7 @@ const TopNav = () => {
   return (
     <header className="fixed top-0 left-0 right-0 bg-card/80 backdrop-blur-lg border-b border-border z-50 safe-top">
       <div className="max-w-7xl mx-auto flex items-center px-3 sm:px-4 py-2 overflow-x-auto hide-scrollbar">
-        <div
-          className="flex items-center gap-2 cursor-pointer hover-scale shrink-0 mr-4"
-          onClick={() => navigate("/")}
-        >
-          <img src={pdfSignIcon} alt="FirmaDoc" className="w-7 h-7 sm:w-8 sm:h-8" />
-          <span className="font-bold text-foreground text-base sm:text-lg">FirmaDoc</span>
-        </div>
+        <FirmaDocLogo onClick={() => navigate("/")} />
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <LanguageSwitcher />
           {navButton("/", <Home className="w-4 h-4" />, t("nav.home"))}
