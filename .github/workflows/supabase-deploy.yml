@@ -41,3 +41,4 @@ jobs:
           supabase functions deploy delega-assistant --no-verify-jwt --project-ref ${{ steps.project.outputs.ref }}
           supabase functions deploy generate-delega --no-verify-jwt --project-ref ${{ steps.project.outputs.ref }}
           supabase functions deploy ocr-extract --no-verify-jwt --project-ref ${{ steps.project.outputs.ref }}
+          supabase functions deploy document-assistant --no-verify-jwt --project-ref ${{ steps.project.outputs.ref }}
