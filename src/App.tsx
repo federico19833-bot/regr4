@@ -13,8 +13,10 @@ import ProfilePage from "./pages/ProfilePage.tsx";
 import SignaturesPage from "./pages/SignaturesPage.tsx";
 import CreateTextPage from "./pages/CreateTextPage.tsx";
 import DelegaIAPage from "./pages/DelegaIAPage.tsx";
+import DocumentAssistantPage from "./pages/DocumentAssistantPage.tsx";
 import SignDocumentPage from "./components/SignDocumentPage.tsx";
 import AdminPage from "./pages/AdminPage.tsx";
+import ModuliPage from "./pages/ModuliPage.tsx";
 import PrivacyPolicyPage from "./pages/PrivacyPolicyPage.tsx";
 import TermsPage from "./pages/TermsPage.tsx";
 import CookiePolicyPage from "./pages/CookiePolicyPage.tsx";
@@ -49,6 +51,8 @@ const App = () => (
                   <Route path="/signatures" element={<RequireAuth><SignaturesPage /></RequireAuth>} />
                   <Route path="/create-text" element={<RequireAuth><CreateTextPage /></RequireAuth>} />
                   <Route path="/delega-ia" element={<RequireAuth><DelegaIAPage /></RequireAuth>} />
+                  <Route path="/assistente-documenti" element={<RequireAuth><DocumentAssistantPage /></RequireAuth>} />
+                  <Route path="/moduli" element={<ModuliPage />} />
                   <Route path="/admin" element={<RequireAuth><AdminPage /></RequireAuth>} />
                   <Route path="/privacy" element={<PrivacyPolicyPage />} />
                   <Route path="/terms" element={<TermsPage />} />

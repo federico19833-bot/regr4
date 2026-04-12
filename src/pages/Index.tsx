@@ -27,7 +27,7 @@ const Index = () => {
   }, [isAdmin, user?.id]);
 
   return (
-    <div className="min-h-screen pt-20 sm:pt-24 pb-20 sm:pb-24">
+    <div className="min-h-screen pt-nav pb-24 sm:pb-28">
       <HeroSection onUploadClick={() => (window.location.href = "/sign")} />
       
       {isAdmin && adminNote && (

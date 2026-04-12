@@ -19,7 +19,7 @@ const HeroSection = ({ onUploadClick }: { onUploadClick?: () => void }) => {
   const { t } = useLanguage();
 
   return (
-    <section className="relative min-h-[60vh] sm:min-h-[70vh] flex flex-col items-center justify-center px-4 pt-12 sm:pt-20 pb-10 sm:pb-16"
+    <section className="relative min-h-[60dvh] sm:min-h-[70dvh] flex flex-col items-center justify-center px-4 pt-12 sm:pt-20 pb-10 sm:pb-16"
       style={{ background: "var(--hero-gradient)" }}>
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[300px] sm:w-[600px] h-[200px] sm:h-[300px] bg-primary/10 rounded-full blur-[80px] sm:blur-[100px] pointer-events-none" />
       

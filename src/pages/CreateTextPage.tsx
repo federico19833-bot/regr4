@@ -333,7 +333,12 @@ const CreateTextPage = () => {
     const embeddedSignature = selectedSig
       ? await fetch(selectedSig.image_data)
           .then((response) => response.arrayBuffer())
-          .then((sigBytes) => pdfDoc.embedPng(sigBytes))
+          .then((sigBytes) => {
+            const mime = selectedSig.image_data.match(/^data:([^;]+);/)?.[1] ?? "image/png";
+            return mime === "image/jpeg" || mime === "image/jpg"
+              ? pdfDoc.embedJpg(sigBytes)
+              : pdfDoc.embedPng(sigBytes);
+          })
           .catch(() => null)
       : null;
 
@@ -546,7 +551,7 @@ const CreateTextPage = () => {
   );
 
   return (
-    <div className="min-h-screen pb-32 pt-20 sm:pt-24">
+    <div className="min-h-screen pb-32 pt-nav">
       <div className="max-w-6xl mx-auto px-4 py-6">
         <div className="flex items-center gap-3 mb-6">
           <Button variant="ghost" size="icon" onClick={() => navigate("/")}>
@@ -785,7 +790,7 @@ const CreateTextPage = () => {
             </div>
 
              <div className="flex gap-3 pt-2">
-              <Button onClick={handleSave} disabled={saving || !content} className="gap-2 flex-1">
+              <Button onClick={handleSave} disabled={saving || !hasContent} className="gap-2 flex-1">
                 <Save className="w-4 h-4" /> {saving ? "Salvataggio..." : "Salva"}
               </Button>
             </div>

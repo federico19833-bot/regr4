@@ -20,7 +20,7 @@ const translations: Record<Lang, Record<string, string>> = {
   it: {
     // Nav
     "nav.home": "Home",
-    "nav.mySignatures": "Le mie firme",
+    "nav.mySignatures": "Firme e Documenti",
     "nav.sign": "Firma",
     "nav.photo": "Foto",
     "nav.delegaIA": "Delega IA",
@@ -34,7 +34,7 @@ const translations: Record<Lang, Record<string, string>> = {
     "hero.titleHighlight": "semplice e sicuro.",
     "hero.subtitle": "Uno strumento veloce, sicuro per aggiungere la tua firma a PDF e immagini. I tuoi file non lasciano mai il tuo dispositivo.",
     "hero.upload": "Carica documenti",
-    "hero.mySignatures": "Le mie firme",
+    "hero.mySignatures": "Firme e Documenti",
     "hero.createText": "Crea testo",
     "hero.delegaIA": "Delega IA",
 
@@ -43,8 +43,8 @@ const translations: Record<Lang, Record<string, string>> = {
     "how.subtitle": "Tre semplici passaggi per firmare e scaricare i tuoi documenti.",
     "how.step1Title": "Carica il tuo documento",
     "how.step1Desc": "Seleziona un file PDF o immagine direttamente dal tuo dispositivo. Nessun account richiesto.",
-    "how.step2Title": "Aggiungi la tua firma",
-    "how.step2Desc": "Utilizza il nostro canvas integrato per disegnare una firma professionale con il mouse o il touchscreen.",
+    "how.step2Title": "Foto, OCR e firma",
+    "how.step2Desc": "Descrivi cosa ti serve, scatta una foto al documento cartaceo e usa l’OCR integrato per estrarre il testo in automatico. Disegna la firma sul canvas e scarica il tutto in PDF sicuro sul tuo dispositivo.",
     "how.step3Title": "Scarica il PDF firmato",
     "how.step3Desc": "Incorporiamo istantaneamente la tua firma e generiamo un PDF sicuro per il download.",
 
@@ -53,6 +53,7 @@ const translations: Record<Lang, Record<string, string>> = {
     "login.signIn": "Accedi",
     "login.signUpSubtitle": "Registrati per salvare le tue firme",
     "login.signInSubtitle": "Accedi al tuo account FirmaDoc",
+    "login.redirectHint": "Accedi per usare la funzione che hai richiesto.",
     "login.name": "Nome",
     "login.yourName": "Il tuo nome",
     "login.email": "Email",
@@ -114,7 +115,7 @@ const translations: Record<Lang, Record<string, string>> = {
     "profile.adminArea": "Area amministratore",
 
     // Signatures
-    "sig.title": "Le mie firme",
+    "sig.title": "Firme e Documenti",
     "sig.new": "Nuova firma",
     "sig.namePlaceholder": "Nome firma (es. Firma completa)",
     "sig.takePhoto": "Scatta foto",
@@ -141,6 +142,10 @@ const translations: Record<Lang, Record<string, string>> = {
     "sign.useFingerOrMouse": "Usa il dito o il mouse per firmare nell'area ingrandita",
     "sign.confirmSignature": "Conferma firma",
     "sign.expandCanvas": "Ingrandisci area firma",
+    "sign.registerPromptTitle": "Crea un account gratuito",
+    "sign.registerPromptDesc": "Hai firmato il documento. Registrati per salvare lo storico, le firme e usare tutte le funzioni senza limiti.",
+    "sign.registerPromptCta": "Registrati o accedi",
+    "sign.registerPromptLater": "Più tardi",
 
     // Admin
     "admin.title": "Pannello Amministrazione",
@@ -173,7 +178,7 @@ const translations: Record<Lang, Record<string, string>> = {
 
   en: {
     "nav.home": "Home",
-    "nav.mySignatures": "My Signatures",
+    "nav.mySignatures": "Signatures & Docs",
     "nav.sign": "Sign",
     "nav.photo": "Photo",
     "nav.delegaIA": "AI Delegate",
@@ -186,7 +191,7 @@ const translations: Record<Lang, Record<string, string>> = {
     "hero.titleHighlight": "simply and securely.",
     "hero.subtitle": "A fast, secure tool to add your signature to PDFs and images. Your files never leave your device.",
     "hero.upload": "Upload documents",
-    "hero.mySignatures": "My Signatures",
+    "hero.mySignatures": "Signatures & Docs",
     "hero.createText": "Create text",
     "hero.delegaIA": "AI Delegate",
 
@@ -194,8 +199,8 @@ const translations: Record<Lang, Record<string, string>> = {
     "how.subtitle": "Three simple steps to sign and download your documents.",
     "how.step1Title": "Upload your document",
     "how.step1Desc": "Select a PDF or image file directly from your device. No account required.",
-    "how.step2Title": "Add your signature",
-    "how.step2Desc": "Use our built-in canvas to draw a professional signature with mouse or touchscreen.",
+    "how.step2Title": "Photo, OCR & signature",
+    "how.step2Desc": "Describe what you need, take a photo of your paper document, and use built-in OCR to extract text automatically. Draw your signature on the canvas and download everything as a secure PDF to your device.",
     "how.step3Title": "Download signed PDF",
     "how.step3Desc": "We instantly embed your signature and generate a secure PDF for download.",
 
@@ -203,6 +208,7 @@ const translations: Record<Lang, Record<string, string>> = {
     "login.signIn": "Sign in",
     "login.signUpSubtitle": "Register to save your signatures",
     "login.signInSubtitle": "Sign in to your FirmaDoc account",
+    "login.redirectHint": "Sign in to access the feature you requested.",
     "login.name": "Name",
     "login.yourName": "Your name",
     "login.email": "Email",
@@ -261,7 +267,7 @@ const translations: Record<Lang, Record<string, string>> = {
     "profile.loading": "Loading...",
     "profile.adminArea": "Admin area",
 
-    "sig.title": "My Signatures",
+    "sig.title": "Signatures & Documents",
     "sig.new": "New signature",
     "sig.namePlaceholder": "Signature name (e.g. Full signature)",
     "sig.takePhoto": "Take photo",
@@ -286,6 +292,10 @@ const translations: Record<Lang, Record<string, string>> = {
     "sign.useFingerOrMouse": "Use your finger or mouse to sign in the enlarged area",
     "sign.confirmSignature": "Confirm signature",
     "sign.expandCanvas": "Enlarge signature area",
+    "sign.registerPromptTitle": "Create a free account",
+    "sign.registerPromptDesc": "Your document is signed. Register to save history, signatures, and unlock all features.",
+    "sign.registerPromptCta": "Sign up or log in",
+    "sign.registerPromptLater": "Maybe later",
 
     "admin.title": "Admin Panel",
     "admin.email": "Email",
@@ -315,7 +325,7 @@ const translations: Record<Lang, Record<string, string>> = {
 
   fr: {
     "nav.home": "Accueil",
-    "nav.mySignatures": "Mes signatures",
+    "nav.mySignatures": "Signatures & Docs",
     "nav.sign": "Signer",
     "nav.photo": "Photo",
     "nav.delegaIA": "Délégation IA",
@@ -328,7 +338,7 @@ const translations: Record<Lang, Record<string, string>> = {
     "hero.titleHighlight": "simple et sécurisée.",
     "hero.subtitle": "Un outil rapide et sécurisé pour ajouter votre signature aux PDF et images. Vos fichiers ne quittent jamais votre appareil.",
     "hero.upload": "Charger des documents",
-    "hero.mySignatures": "Mes signatures",
+    "hero.mySignatures": "Signatures & Docs",
     "hero.createText": "Créer un texte",
     "hero.delegaIA": "Délégation IA",
 
@@ -336,8 +346,8 @@ const translations: Record<Lang, Record<string, string>> = {
     "how.subtitle": "Trois étapes simples pour signer et télécharger vos documents.",
     "how.step1Title": "Chargez votre document",
     "how.step1Desc": "Sélectionnez un fichier PDF ou image depuis votre appareil. Aucun compte requis.",
-    "how.step2Title": "Ajoutez votre signature",
-    "how.step2Desc": "Utilisez notre canvas intégré pour dessiner une signature professionnelle avec la souris ou l'écran tactile.",
+    "how.step2Title": "Photo, OCR et signature",
+    "how.step2Desc": "Décrivez votre besoin, photographiez le document papier et utilisez l’OCR intégré pour extraire le texte automatiquement. Dessinez votre signature sur le canvas et téléchargez le tout en PDF sécurisé sur votre appareil.",
     "how.step3Title": "Téléchargez le PDF signé",
     "how.step3Desc": "Nous intégrons instantanément votre signature et générons un PDF sécurisé à télécharger.",
 
@@ -345,6 +355,7 @@ const translations: Record<Lang, Record<string, string>> = {
     "login.signIn": "Se connecter",
     "login.signUpSubtitle": "Inscrivez-vous pour sauvegarder vos signatures",
     "login.signInSubtitle": "Connectez-vous à votre compte FirmaDoc",
+    "login.redirectHint": "Connectez-vous pour accéder à la fonction demandée.",
     "login.name": "Nom",
     "login.yourName": "Votre nom",
     "login.email": "Email",
@@ -403,7 +414,7 @@ const translations: Record<Lang, Record<string, string>> = {
     "profile.loading": "Chargement...",
     "profile.adminArea": "Espace administrateur",
 
-    "sig.title": "Mes signatures",
+    "sig.title": "Signatures & Documents",
     "sig.new": "Nouvelle signature",
     "sig.namePlaceholder": "Nom de la signature (ex. Signature complète)",
     "sig.takePhoto": "Prendre une photo",
@@ -428,6 +439,10 @@ const translations: Record<Lang, Record<string, string>> = {
     "sign.useFingerOrMouse": "Utilisez votre doigt ou la souris pour signer dans la zone agrandie",
     "sign.confirmSignature": "Confirmer la signature",
     "sign.expandCanvas": "Agrandir la zone de signature",
+    "sign.registerPromptTitle": "Créer un compte gratuit",
+    "sign.registerPromptDesc": "Votre document est signé. Inscrivez-vous pour l’historique, les signatures et toutes les fonctions.",
+    "sign.registerPromptCta": "S’inscrire ou se connecter",
+    "sign.registerPromptLater": "Plus tard",
 
     "admin.title": "Panneau d'administration",
     "admin.email": "Email",
@@ -457,7 +472,7 @@ const translations: Record<Lang, Record<string, string>> = {
 
   es: {
     "nav.home": "Inicio",
-    "nav.mySignatures": "Mis firmas",
+    "nav.mySignatures": "Firmas y Docs",
     "nav.sign": "Firmar",
     "nav.photo": "Foto",
     "nav.delegaIA": "Delegación IA",
@@ -470,7 +485,7 @@ const translations: Record<Lang, Record<string, string>> = {
     "hero.titleHighlight": "simple y segura.",
     "hero.subtitle": "Una herramienta rápida y segura para añadir tu firma a PDF e imágenes. Tus archivos nunca salen de tu dispositivo.",
     "hero.upload": "Subir documentos",
-    "hero.mySignatures": "Mis firmas",
+    "hero.mySignatures": "Firmas y Docs",
     "hero.createText": "Crear texto",
     "hero.delegaIA": "Delegación IA",
 
@@ -478,8 +493,8 @@ const translations: Record<Lang, Record<string, string>> = {
     "how.subtitle": "Tres simples pasos para firmar y descargar tus documentos.",
     "how.step1Title": "Sube tu documento",
     "how.step1Desc": "Selecciona un archivo PDF o imagen desde tu dispositivo. No se requiere cuenta.",
-    "how.step2Title": "Añade tu firma",
-    "how.step2Desc": "Usa nuestro canvas integrado para dibujar una firma profesional con el ratón o pantalla táctil.",
+    "how.step2Title": "Foto, OCR y firma",
+    "how.step2Desc": "Describe lo que necesitas, haz una foto del documento en papel y usa el OCR integrado para extraer el texto automáticamente. Dibuja la firma en el lienzo y descarga todo en PDF seguro en tu dispositivo.",
     "how.step3Title": "Descarga el PDF firmado",
     "how.step3Desc": "Incorporamos tu firma al instante y generamos un PDF seguro para descargar.",
 
@@ -487,6 +502,7 @@ const translations: Record<Lang, Record<string, string>> = {
     "login.signIn": "Acceder",
     "login.signUpSubtitle": "Regístrate para guardar tus firmas",
     "login.signInSubtitle": "Accede a tu cuenta FirmaDoc",
+    "login.redirectHint": "Inicia sesión para usar la función que solicitaste.",
     "login.name": "Nombre",
     "login.yourName": "Tu nombre",
     "login.email": "Email",
@@ -545,7 +561,7 @@ const translations: Record<Lang, Record<string, string>> = {
     "profile.loading": "Cargando...",
     "profile.adminArea": "Área de administración",
 
-    "sig.title": "Mis firmas",
+    "sig.title": "Firmas y Documentos",
     "sig.new": "Nueva firma",
     "sig.namePlaceholder": "Nombre de firma (ej. Firma completa)",
     "sig.takePhoto": "Tomar foto",
@@ -570,6 +586,10 @@ const translations: Record<Lang, Record<string, string>> = {
     "sign.useFingerOrMouse": "Usa tu dedo o el ratón para firmar en el área ampliada",
     "sign.confirmSignature": "Confirmar firma",
     "sign.expandCanvas": "Ampliar área de firma",
+    "sign.registerPromptTitle": "Crea una cuenta gratis",
+    "sign.registerPromptDesc": "Tu documento está firmado. Regístrate para guardar historial, firmas y todas las funciones.",
+    "sign.registerPromptCta": "Registrarse o entrar",
+    "sign.registerPromptLater": "Más tarde",
 
     "admin.title": "Panel de administración",
     "admin.email": "Email",
@@ -599,7 +619,7 @@ const translations: Record<Lang, Record<string, string>> = {
 
   de: {
     "nav.home": "Startseite",
-    "nav.mySignatures": "Meine Unterschriften",
+    "nav.mySignatures": "Unterschriften & Docs",
     "nav.sign": "Unterschreiben",
     "nav.photo": "Foto",
     "nav.delegaIA": "KI-Vollmacht",
@@ -612,7 +632,7 @@ const translations: Record<Lang, Record<string, string>> = {
     "hero.titleHighlight": "einfach und sicher.",
     "hero.subtitle": "Ein schnelles, sicheres Tool um Ihre Unterschrift zu PDF und Bildern hinzuzufügen. Ihre Dateien verlassen nie Ihr Gerät.",
     "hero.upload": "Dokumente hochladen",
-    "hero.mySignatures": "Meine Unterschriften",
+    "hero.mySignatures": "Unterschriften & Docs",
     "hero.createText": "Text erstellen",
     "hero.delegaIA": "KI-Vollmacht",
 
@@ -620,8 +640,8 @@ const translations: Record<Lang, Record<string, string>> = {
     "how.subtitle": "Drei einfache Schritte zum Unterschreiben und Herunterladen Ihrer Dokumente.",
     "how.step1Title": "Dokument hochladen",
     "how.step1Desc": "Wählen Sie eine PDF- oder Bilddatei direkt von Ihrem Gerät. Kein Konto erforderlich.",
-    "how.step2Title": "Unterschrift hinzufügen",
-    "how.step2Desc": "Nutzen Sie unser integriertes Canvas, um eine professionelle Unterschrift mit Maus oder Touchscreen zu zeichnen.",
+    "how.step2Title": "Foto, OCR & Unterschrift",
+    "how.step2Desc": "Beschreiben Sie Ihr Anliegen, fotografieren Sie das Papierdokument und nutzen Sie die integrierte OCR, um Text automatisch zu erfassen. Zeichnen Sie die Unterschrift im Canvas und laden Sie alles als sicheres PDF auf Ihr Gerät herunter.",
     "how.step3Title": "Signiertes PDF herunterladen",
     "how.step3Desc": "Wir betten Ihre Unterschrift sofort ein und erstellen ein sicheres PDF zum Download.",
 
@@ -629,6 +649,7 @@ const translations: Record<Lang, Record<string, string>> = {
     "login.signIn": "Anmelden",
     "login.signUpSubtitle": "Registrieren Sie sich, um Ihre Unterschriften zu speichern",
     "login.signInSubtitle": "Melden Sie sich bei Ihrem FirmaDoc-Konto an",
+    "login.redirectHint": "Melden Sie sich an, um die gewünschte Funktion zu nutzen.",
     "login.name": "Name",
     "login.yourName": "Ihr Name",
     "login.email": "E-Mail",
@@ -687,7 +708,7 @@ const translations: Record<Lang, Record<string, string>> = {
     "profile.loading": "Laden...",
     "profile.adminArea": "Admin-Bereich",
 
-    "sig.title": "Meine Unterschriften",
+    "sig.title": "Unterschriften & Dokumente",
     "sig.new": "Neue Unterschrift",
     "sig.namePlaceholder": "Name der Unterschrift (z.B. Vollständige Unterschrift)",
     "sig.takePhoto": "Foto aufnehmen",
@@ -712,6 +733,10 @@ const translations: Record<Lang, Record<string, string>> = {
     "sign.useFingerOrMouse": "Verwenden Sie Ihren Finger oder die Maus zum Unterschreiben im vergrößerten Bereich",
     "sign.confirmSignature": "Unterschrift bestätigen",
     "sign.expandCanvas": "Unterschriftsbereich vergrößern",
+    "sign.registerPromptTitle": "Kostenloses Konto erstellen",
+    "sign.registerPromptDesc": "Ihr Dokument ist signiert. Registrieren Sie sich für Verlauf, Unterschriften und alle Funktionen.",
+    "sign.registerPromptCta": "Registrieren oder anmelden",
+    "sign.registerPromptLater": "Später",
 
     "admin.title": "Verwaltungspanel",
     "admin.email": "E-Mail",

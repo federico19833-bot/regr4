@@ -21,8 +21,15 @@ Deno.serve(async (req: Request) => {
 
     const { templateType, fields } = body;
 
-    const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
-    if (!GEMINI_API_KEY) {
+    // Collect all available API keys (GEMINI_API_KEY, GEMINI_API_KEY_2, GEMINI_API_KEY_3, …)
+    const GEMINI_API_KEYS: string[] = [];
+    const mainKey = Deno.env.get("GEMINI_API_KEY");
+    if (mainKey) GEMINI_API_KEYS.push(mainKey);
+    for (let i = 2; i <= 10; i++) {
+      const k = Deno.env.get(`GEMINI_API_KEY_${i}`);
+      if (k) GEMINI_API_KEYS.push(k);
+    }
+    if (GEMINI_API_KEYS.length === 0) {
       return new Response(
         JSON.stringify({ error: "GEMINI_API_KEY non configurata nel progetto Supabase" }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
@@ -54,7 +61,7 @@ ISTRUZIONI OBBLIGATORIE:
 5. DIVIETI ASSOLUTI: NON usare [ ] né ( ) come segnaposto. NON inserire trattini o righe vuote per dati mancanti. NON aggiungere titoli prima del corpo. NON usare markdown. NON aggiungere commenti o note.
 6. OUTPUT: Restituisci SOLO il testo del documento, pronto per essere stampato e firmato.`;
 
-    // Try models in order; if one returns 429 move to the next
+    // Try each key × each model in order; move on when 429 or 503
     const MODELS = [
       "gemini-2.5-flash",
       "gemini-2.0-flash",
@@ -68,26 +75,36 @@ ISTRUZIONI OBBLIGATORIE:
 
     let rawBody = "";
     let geminiRes: Response | null = null;
+    let done = false;
 
-    for (const model of MODELS) {
-      geminiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`,
-        { method: "POST", headers: { "Content-Type": "application/json" }, body: requestBody },
-      );
-      rawBody = await geminiRes.text();
+    for (const apiKey of GEMINI_API_KEYS) {
+      for (const model of MODELS) {
+        geminiRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: requestBody },
+        );
+        rawBody = await geminiRes.text();
 
-      if (geminiRes.status !== 429) break; // success or non-quota error → stop
+        if (geminiRes.status !== 429 && geminiRes.status !== 503) {
+          done = true;
+          break;
+        }
 
-      console.warn(`Model ${model} returned 429, trying next...`);
+        console.warn(`Key ...${apiKey.slice(-4)} / Model ${model} returned ${geminiRes.status}, trying next...`);
+      }
+      if (done) break;
     }
 
     if (!geminiRes!.ok) {
       console.error(`Gemini ${geminiRes!.status}:`, rawBody);
       const isQuota = geminiRes!.status === 429;
+      const isOverload = geminiRes!.status === 503;
       return new Response(
         JSON.stringify({
           error: isQuota
             ? "Quota API Gemini esaurita. Attendi qualche minuto oppure attiva la fatturazione su https://aistudio.google.com"
+            : isOverload
+            ? "I server Gemini sono momentaneamente sovraccarichi. Riprova tra qualche secondo."
             : `Gemini API errore ${geminiRes!.status}: ${rawBody.slice(0, 300)}`,
         }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },

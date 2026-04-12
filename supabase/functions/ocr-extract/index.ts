@@ -72,29 +72,34 @@ serve(async (req) => {
 
     // 2. Try Gemini directly if configured
     if (GEMINI_API_KEY) {
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{
-            parts: [
-              { text: "Estrai tutto il testo leggibile da questa immagine. Restituisci solo il testo estratto, mantenendo la formattazione originale se possibile." },
-              { inline_data: { mime_type: mimeType, data: imageBase64 } }
-            ]
-          }]
-        })
+      const OCR_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite"];
+      const ocrBody = JSON.stringify({
+        contents: [{
+          parts: [
+            { text: "Estrai tutto il testo leggibile da questa immagine. Restituisci solo il testo estratto, mantenendo la formattazione originale se possibile." },
+            { inline_data: { mime_type: mimeType, data: imageBase64 } }
+          ]
+        }]
       });
 
-      if (response.ok) {
-        const data = await response.json();
-        const extractedText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
-        return new Response(
-          JSON.stringify({ text: extractedText }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      for (const model of OCR_MODELS) {
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`,
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: ocrBody }
         );
-      } else {
+
+        if (response.ok) {
+          const data = await response.json();
+          const extractedText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+          return new Response(
+            JSON.stringify({ text: extractedText }),
+            { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
         const errText = await response.text();
-        console.error("Gemini OCR error:", response.status, errText);
+        console.error(`Gemini OCR error (${model}):`, response.status, errText);
+        if (response.status !== 429 && response.status !== 503) break;
       }
     }
 

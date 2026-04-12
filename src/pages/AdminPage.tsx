@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Loader2, Shield, Users, Save, ScanText } from "lucide-react";
+import { ArrowLeft, Loader2, Shield, Users, Save, ScanText, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { supabase } from "@/integrations/supabase/client";
@@ -37,6 +47,8 @@ const AdminPage = () => {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [query, setQuery] = useState("");
+  const [userToDelete, setUserToDelete] = useState<AdminUser | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [noteContent, setNoteContent] = useState("");
   const [noteId, setNoteId] = useState<string | null>(null);
@@ -119,6 +131,34 @@ const AdminPage = () => {
     }
   };
 
+  const deleteUser = async () => {
+    if (!userToDelete) return;
+    setDeleting(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-users?action=delete`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${session?.access_token}`,
+          },
+          body: JSON.stringify({ userId: userToDelete.id }),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Errore eliminazione");
+      setUsers((prev) => prev.filter((u) => u.id !== userToDelete.id));
+      toast.success(`Utente ${userToDelete.email} eliminato`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Errore durante l'eliminazione");
+    } finally {
+      setDeleting(false);
+      setUserToDelete(null);
+    }
+  };
+
   const filteredUsers = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return users;
@@ -178,33 +218,51 @@ const AdminPage = () => {
                     <TableHead className="hidden md:table-cell">Ruolo</TableHead>
                     <TableHead className="hidden lg:table-cell">Registrato</TableHead>
                     <TableHead className="hidden lg:table-cell">Ultimo accesso</TableHead>
+                    <TableHead className="w-[60px]"></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredUsers.map((u) => (
-                    <TableRow key={u.id}>
-                      <TableCell className="font-medium text-sm max-w-[220px] truncate">{u.email}</TableCell>
-                      <TableCell className="hidden sm:table-cell text-sm">{u.profile?.display_name || "—"}</TableCell>
-                      <TableCell className="hidden md:table-cell">
-                        {u.roles.includes("admin") || isConfiguredAdminOwnerEmail(u.email) ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 bg-red-100 px-2 py-0.5 rounded-full">
-                            <Shield className="w-3 h-3" /> Admin
-                          </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">User</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">
-                        {new Date(u.created_at).toLocaleDateString()}
-                      </TableCell>
-                      <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">
-                        {u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleString() : "—"}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {filteredUsers.map((u) => {
+                    const isSelf = u.id === user?.id;
+                    const isAdminUser = u.roles.includes("admin") || isConfiguredAdminOwnerEmail(u.email);
+                    return (
+                      <TableRow key={u.id}>
+                        <TableCell className="font-medium text-sm max-w-[220px] truncate">{u.email}</TableCell>
+                        <TableCell className="hidden sm:table-cell text-sm">{u.profile?.display_name || "—"}</TableCell>
+                        <TableCell className="hidden md:table-cell">
+                          {isAdminUser ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 bg-red-100 px-2 py-0.5 rounded-full">
+                              <Shield className="w-3 h-3" /> Admin
+                            </span>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">User</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">
+                          {new Date(u.created_at).toLocaleDateString()}
+                        </TableCell>
+                        <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">
+                          {u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleString() : "—"}
+                        </TableCell>
+                        <TableCell>
+                          {!isSelf && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                              title="Elimina utente"
+                              onClick={() => setUserToDelete(u)}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                   {filteredUsers.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={5} className="text-sm text-muted-foreground py-10 text-center">
+                      <TableCell colSpan={6} className="text-sm text-muted-foreground py-10 text-center">
                         Nessun iscritto trovato
                       </TableCell>
                     </TableRow>
@@ -258,6 +316,31 @@ const AdminPage = () => {
         </div>
 
       </div>
+
+      <AlertDialog open={!!userToDelete} onOpenChange={(open) => { if (!open) setUserToDelete(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Eliminare l'utente?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Stai per eliminare definitivamente l'account di{" "}
+              <span className="font-semibold text-foreground">{userToDelete?.email}</span>.
+              <br />
+              Tutti i suoi dati (documenti, firme, deleghe) verranno cancellati. Questa azione è irreversibile.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Annulla</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={deleteUser}
+              disabled={deleting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deleting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Trash2 className="w-4 h-4 mr-2" />}
+              Elimina utente
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

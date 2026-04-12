@@ -102,6 +102,19 @@ All colors MUST be HSL.
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
+  /* Page top padding: accounts for fixed TopNav height + safe area inset.
+     TopNav inner height ≈ 60px (py-2 × 2 + 44px buttons).
+     On iPhone with Dynamic Island, safe-area-inset-top ≈ 59px → total ≈ 119px.
+     On desktop (no notch) → 0 + 60px → padded to 5rem for breathing room. */
+  .pt-nav {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 4rem);
+  }
+  @media (min-width: 640px) {
+    .pt-nav {
+      padding-top: 5rem;
+    }
+  }
+
   /* Better touch targets */
   button, a, [role="button"] {
     min-height: 44px;
@@ -118,6 +131,24 @@ All colors MUST be HSL.
   html {
     scroll-behavior: smooth;
     -webkit-overflow-scrolling: touch;
+    /* Prevent browsers from automatically enlarging text on mobile */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  /* Prevent iOS Safari auto-zoom on input focus (triggered when font-size < 16px) */
+  @media (max-width: 768px) {
+    input[type="text"],
+    input[type="email"],
+    input[type="password"],
+    input[type="number"],
+    input[type="search"],
+    input[type="tel"],
+    input[type="url"],
+    textarea,
+    select {
+      font-size: 16px;
+    }
   }
 }
 

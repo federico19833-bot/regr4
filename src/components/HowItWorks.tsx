@@ -1,4 +1,4 @@
-import { Download, PenTool, FileDown } from "lucide-react";
+import { Download, ScanText, FileDown } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 const HowItWorks = () => {
@@ -11,7 +11,7 @@ const HowItWorks = () => {
       description: t("how.step1Desc"),
     },
     {
-      icon: PenTool,
+      icon: ScanText,
       title: t("how.step2Title"),
       description: t("how.step2Desc"),
     },
@@ -36,7 +36,7 @@ const HowItWorks = () => {
         </p>
       </div>
 
-      <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-12 relative z-10">
+      <div className="max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8 lg:gap-12 relative z-10 items-stretch">
         {steps.map((step, i) => (
           <div 
             key={i} 

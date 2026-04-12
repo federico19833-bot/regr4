@@ -301,11 +301,11 @@ const DelegaPreview = forwardRef<DelegaPreviewHandle, DelegaPreviewProps>(({ tit
                   }}
                   draggable={false}
                 />
-                {/* Confirm button - visible when not confirmed */}
+                {/* Confirm button - always visible */}
                 {!isConfirmed && (
                   <button
                     onClick={() => confirmSignature(sig.id)}
-                    className="absolute -top-2 -left-2 w-5 h-5 rounded-full bg-primary text-primary-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="absolute -top-2 -left-2 w-5 h-5 rounded-full bg-primary text-primary-foreground flex items-center justify-center"
                     title="Conferma posizione"
                   >
                     <Check className="w-3 h-3" />
@@ -320,7 +320,7 @@ const DelegaPreview = forwardRef<DelegaPreviewHandle, DelegaPreviewProps>(({ tit
                 {/* Delete button */}
                 <button
                   onClick={() => removeSignature(sig.id)}
-                  className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                  className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center"
                 >
                   <Trash2 className="w-3 h-3" />
                 </button>

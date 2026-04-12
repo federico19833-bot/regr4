@@ -18,14 +18,20 @@ serve(async (req) => {
       });
     }
 
-    const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
-    if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
+    const GEMINI_API_KEYS: string[] = [];
+    const mainKey = Deno.env.get("GEMINI_API_KEY");
+    if (mainKey) GEMINI_API_KEYS.push(mainKey);
+    for (let i = 2; i <= 10; i++) {
+      const k = Deno.env.get(`GEMINI_API_KEY_${i}`);
+      if (k) GEMINI_API_KEYS.push(k);
+    }
+    if (GEMINI_API_KEYS.length === 0) throw new Error("GEMINI_API_KEY is not configured");
 
     const systemPrompt = `Sei un assistente legale italiano esperto in deleghe e documenti formali.
 Il tuo compito è aiutare l'utente a compilare correttamente i campi di una delega.
 Rispondi in modo chiaro, conciso e pratico. Fornisci esempi concreti quando possibile.
 Se l'utente chiede cosa scrivere in un campo specifico, spiega cosa inserire e dai un esempio.
-Rispondi sempre in italiano. Sii amichevole ma professionale.
+Rispondi sempre nella stessa lingua usata dall'utente. Se scrive in inglese, rispondi in inglese. Se scrive in spagnolo, rispondi in spagnolo. E così via per qualsiasi lingua. Sii amichevole ma professionale.
 Mantieni le risposte brevi (2-3 frasi massimo) a meno che l'utente non chieda spiegazioni dettagliate.`;
 
     // Convert messages to Gemini format
@@ -34,28 +40,39 @@ Mantieni le risposte brevi (2-3 frasi massimo) a meno che l'utente non chieda sp
       parts: [{ text: m.content }]
     }));
 
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse&key=${GEMINI_API_KEY}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        contents: [
-          { role: "user", parts: [{ text: systemPrompt }] },
-          { role: "model", parts: [{ text: "Capito, sono pronto ad aiutarti. Come posso assisterti oggi?" }] },
-          ...contents
-        ],
-        generationConfig: {
-          temperature: 0.7,
-          maxOutputTokens: 1000,
-        }
-      }),
+    const MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite"];
+    const requestBody = JSON.stringify({
+      contents: [
+        { role: "user", parts: [{ text: systemPrompt }] },
+        { role: "model", parts: [{ text: "Capito, sono pronto ad aiutarti. Come posso assisterti oggi?" }] },
+        ...contents
+      ],
+      generationConfig: { temperature: 0.7, maxOutputTokens: 1000 },
     });
 
-    if (!response.ok) {
-      const t = await response.text();
-      console.error("Gemini API error:", response.status, t);
-      return new Response(JSON.stringify({ error: `Errore AI: ${response.status}` }), {
+    let response: Response | null = null;
+    let done = false;
+    for (const apiKey of GEMINI_API_KEYS) {
+      for (const model of MODELS) {
+        response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${apiKey}`,
+          { method: "POST", headers: { "Content-Type": "application/json" }, body: requestBody }
+        );
+        if (response.status !== 429 && response.status !== 503) { done = true; break; }
+        console.warn(`Key ...${apiKey.slice(-4)} / Model ${model} returned ${response.status}, trying next...`);
+      }
+      if (done) break;
+    }
+
+    if (!response!.ok) {
+      const t = await response!.text();
+      console.error("Gemini API error:", response!.status, t);
+      const msg = response!.status === 429
+        ? "Quota API Gemini esaurita su tutte le chiavi disponibili. Riprova tra qualche minuto."
+        : response!.status === 503
+        ? "I server Gemini sono momentaneamente sovraccarichi. Riprova tra qualche secondo."
+        : `Errore AI: ${response!.status}`;
+      return new Response(JSON.stringify({ error: msg }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -88,7 +105,7 @@ Mantieni le risposte brevi (2-3 frasi massimo) a meno che l'utente non chieda sp
       }
     });
 
-    return new Response(response.body?.pipeThrough(transformStream), {
+    return new Response(response!.body?.pipeThrough(transformStream), {
       headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
     });
   } catch (e) {

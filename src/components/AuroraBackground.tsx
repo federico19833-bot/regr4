@@ -383,7 +383,7 @@ const AuroraBackground = () => {
       ref={canvasRef}
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0"
-      style={{ width: "100vw", height: "100vh" }}
+      style={{ width: "100vw", height: "100dvh" }}
     />
   );
 };

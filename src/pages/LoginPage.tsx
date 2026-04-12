@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,9 +9,27 @@ import { PenTool, Mail, Lock, User, Eye, EyeOff } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { authErrorTranslationKey } from "@/lib/auth-errors";
 
+type LoginLocationState = { from?: string; forwardState?: unknown };
+
 const LoginPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { t } = useLanguage();
+
+  const goAfterAuth = () => {
+    const s = location.state as LoginLocationState | null;
+    if (s?.from) {
+      const path = s.from.startsWith("/") ? s.from : `/${s.from}`;
+      const st = s.forwardState;
+      if (st != null && typeof st === "object" && !Array.isArray(st) && Object.keys(st as object).length > 0) {
+        navigate(path, { state: st });
+      } else {
+        navigate(path);
+      }
+    } else {
+      navigate("/");
+    }
+  };
   const [isSignUp, setIsSignUp] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -37,7 +55,7 @@ const LoginPage = () => {
         if (error) throw error;
         if (data.session) {
           toast.success(t("login.success"));
-          navigate("/");
+          goAfterAuth();
         } else {
           toast.success(t("login.checkEmail"));
         }
@@ -45,7 +63,7 @@ const LoginPage = () => {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
         toast.success(t("login.success"));
-        navigate("/");
+        goAfterAuth();
       }
     } catch (err: unknown) {
       const key = authErrorTranslationKey(err);
@@ -101,6 +119,9 @@ const LoginPage = () => {
           <p className="text-sm text-muted-foreground">
             {isSignUp ? t("login.signUpSubtitle") : t("login.signInSubtitle")}
           </p>
+          {(location.state as LoginLocationState | null)?.from && (
+            <p className="text-sm text-primary font-medium pt-1">{t("login.redirectHint")}</p>
+          )}
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { ArrowLeft, FileText, Loader2, Download, Printer, Sparkles, Paperclip, X, Eye, ScanText, PenTool } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,7 @@ import DelegaPreview, { PlacedSignature } from "@/components/DelegaPreview";
 import type { DelegaPreviewHandle } from "@/components/DelegaPreview";
 import SignatureCanvasModal from "@/components/SignatureCanvasModal";
 import { useOcrExtract } from "@/hooks/useOcrExtract";
+import { useDocumentHistory } from "@/hooks/useDocumentHistory";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
@@ -207,16 +208,18 @@ const DelegaIAPage = () => {
   const delegaPreviewRef = useRef<DelegaPreviewHandle>(null);
   const assistantRef = useRef<DelegaAssistantHandle>(null);
   const { extractTextFromFile, extracting } = useOcrExtract();
+  const { saveToHistory } = useDocumentHistory();
 
-  const handleSignaturesConfirmed = (sigs: PlacedSignature[]) => {
-    setConfirmedSignatures(sigs);
-    // Trigger assistant when a new signature is confirmed
-    if (sigs.length > confirmedSignatures.length) {
-      assistantRef.current?.sendMessage(
-        `Ho appena confermato la posizione di una firma sul documento "${selectedTemplate?.title || ""}". Spiegami cosa significa confermare la firma, è legalmente valida? Cosa devo sapere?`
-      );
-    }
-  };
+  const handleSignaturesConfirmed = useCallback((sigs: PlacedSignature[]) => {
+    setConfirmedSignatures(prev => {
+      if (sigs.length > prev.length) {
+        assistantRef.current?.sendMessage(
+          `Ho appena confermato la posizione di una firma sul documento "${selectedTemplate?.title || ""}". Spiegami cosa significa confermare la firma, è legalmente valida? Cosa devo sapere?`
+        );
+      }
+      return sigs;
+    });
+  }, [selectedTemplate]);
 
   useEffect(() => {
     if (!user) {
@@ -335,7 +338,10 @@ const DelegaIAPage = () => {
       // Embed confirmed signatures
       for (const sig of confirmedSignatures) {
         const sigImgBytes = await fetch(sig.imageData).then((r) => r.arrayBuffer());
-        const sigImage = await pdfDoc.embedPng(sigImgBytes);
+        const mime = sig.imageData.match(/^data:([^;]+);/)?.[1] ?? "image/png";
+        const sigImage = mime === "image/jpeg" || mime === "image/jpg"
+          ? await pdfDoc.embedJpg(sigImgBytes)
+          : await pdfDoc.embedPng(sigImgBytes);
         const sigWidth = sig.width;
         const sigHeight = (sigImage.height / sigImage.width) * sigWidth;
         // Find the right page (signatures are on page 0 in the A4 preview)
@@ -495,6 +501,23 @@ const DelegaIAPage = () => {
       a.download = `delega_${selectedTemplate?.id || "ia"}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
+      const templateTitle = selectedTemplate?.title || "Delega";
+      toast.success("Delega scaricata!", {
+        description: "Vuoi salvarla nel tuo storico personale?",
+        duration: 8000,
+        action: {
+          label: "Salva nello storico",
+          onClick: () => saveToHistory({
+            name: templateTitle,
+            doc_type: "delega",
+            template: templateTitle,
+          }),
+        },
+        cancel: {
+          label: "No grazie",
+          onClick: () => {},
+        },
+      });
     }
     setDownloading(false);
   };
@@ -504,7 +527,7 @@ const DelegaIAPage = () => {
   // Template selection view
   if (!selectedTemplate) {
     return (
-      <div className="min-h-screen pb-24 pt-20 sm:pt-24">
+      <div className="min-h-screen pb-24 pt-nav">
         <div className="max-w-7xl mx-auto px-4 py-6 sm:py-10 flex flex-col lg:flex-row gap-6">
           {/* Main content */}
           <div className="flex-1 space-y-6">
@@ -539,7 +562,7 @@ const DelegaIAPage = () => {
 
           {/* Assistant sidebar */}
           <div className="hidden lg:block w-[380px] shrink-0">
-            <div className="sticky top-24 h-[calc(100vh-10rem)]">
+            <div className="sticky top-24 h-[calc(100dvh-10rem)]">
               <DelegaAssistant />
             </div>
           </div>
@@ -555,7 +578,7 @@ const DelegaIAPage = () => {
 
   // Form + generation view
   return (
-    <div className="min-h-screen pb-24 pt-20 sm:pt-24">
+    <div className="min-h-screen pb-24 pt-nav">
       <div className="max-w-7xl mx-auto px-4 py-6 sm:py-10 flex flex-col lg:flex-row gap-6">
         {/* Main content */}
         <div className="flex-1 min-w-0 space-y-6">
@@ -891,7 +914,7 @@ const DelegaIAPage = () => {
 
         {/* Assistant sidebar - always visible on desktop */}
         <div className="hidden lg:block w-[380px] shrink-0">
-          <div className="sticky top-24 h-[calc(100vh-10rem)]">
+          <div className="sticky top-24 h-[calc(100dvh-10rem)]">
             <DelegaAssistant
               ref={assistantRef}
               templateTitle={selectedTemplate.title}
@@ -939,7 +962,7 @@ const DelegaIAPage = () => {
           setTimeout(() => setPreviewModalUrl(null), 300);
         }
       }}>
-        <DialogContent className="max-w-4xl h-[85vh] flex flex-col p-0">
+        <DialogContent className="max-w-4xl h-[85dvh] flex flex-col p-0">
           <DialogHeader className="px-4 py-3 border-b">
             <DialogTitle>Anteprima Documento</DialogTitle>
             <DialogDescription>

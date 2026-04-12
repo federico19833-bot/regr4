@@ -144,7 +144,7 @@ const SignatureCanvas = ({ onSignatureChange }: SignatureCanvasProps) => {
       <div className="border border-border rounded-xl overflow-hidden bg-card">
         <canvas
           ref={canvasRef}
-          className="w-full h-32 sm:h-40 touch-none cursor-crosshair"
+          className="w-full h-32 sm:h-40 touch-none cursor-crosshair bg-white"
           onMouseDown={startDraw}
           onMouseMove={draw}
           onMouseUp={endDraw}

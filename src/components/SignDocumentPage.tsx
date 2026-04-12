@@ -1,15 +1,18 @@
 import { useState, useRef, useEffect } from "react";
-import { ArrowLeft, Download, Printer, ScanText, Loader2, Eye } from "lucide-react";
+import { ArrowLeft, Download, Printer, ScanText, Loader2, Eye, Check, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import FileUpload from "@/components/FileUpload";
 import SignatureCanvas from "@/components/SignatureCanvas";
-import DraggableSignature from "@/components/DraggableSignature";
+import DraggableSignature, { type DraggableSignatureHandle } from "@/components/DraggableSignature";
 import { embedSignatureInPdf } from "@/lib/pdf-sign";
 import { renderPdfPagesFromFile, type RenderedPdfPage } from "@/lib/pdf-preview";
 import { useNavigate, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { useOcrExtract } from "@/hooks/useOcrExtract";
+import { useDocumentHistory } from "@/hooks/useDocumentHistory";
+import { useAuth } from "@/contexts/AuthContext";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
@@ -23,6 +26,8 @@ interface SignaturePosition {
 const SignDocumentPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
+  const { t } = useLanguage();
   const [file, setFile] = useState<File | null>(null);
   const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -37,8 +42,11 @@ const SignDocumentPage = () => {
   const [placedSignatures, setPlacedSignatures] = useState<SignaturePosition[]>([]);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [previewModalUrl, setPreviewModalUrl] = useState<string | null>(null);
+  const [showRegisterPrompt, setShowRegisterPrompt] = useState(false);
   const previewContainerRef = useRef<HTMLDivElement>(null);
+  const draggableSigRef = useRef<DraggableSignatureHandle>(null);
   const { extractTextFromFile, extracting } = useOcrExtract();
+  const { saveToHistory } = useDocumentHistory();
 
   useEffect(() => {
     const state = location.state as { cameraFile?: File } | null;
@@ -136,6 +144,24 @@ const SignDocumentPage = () => {
       anchor.download = `firmato_${file.name.replace(/\.[^.]+$/, "")}.pdf`;
       anchor.click();
       URL.revokeObjectURL(url);
+      const fileName = file.name;
+      if (user) {
+        toast.success("Documento scaricato!", {
+          description: "Vuoi salvarlo nel tuo storico personale?",
+          duration: 8000,
+          action: {
+            label: "Salva nello storico",
+            onClick: () => saveToHistory({ name: fileName, doc_type: "documento_firmato" }),
+          },
+          cancel: {
+            label: "No grazie",
+            onClick: () => {},
+          },
+        });
+      } else {
+        toast.success("Documento scaricato!");
+        setShowRegisterPrompt(true);
+      }
     } catch (error) {
       console.error("Error signing PDF:", error);
       toast.error("Errore nella firma del PDF");
@@ -216,7 +242,7 @@ const SignDocumentPage = () => {
       : sigConfirmed;
 
   return (
-    <div className="min-h-screen pb-24 pt-20 sm:pt-24">
+    <div className="min-h-screen pb-24 pt-nav">
       <div className="max-w-6xl mx-auto px-4 py-6 sm:py-10">
         <div className="flex-1 space-y-6 sm:space-y-8">
           <div className="flex items-center gap-3 min-w-0">
@@ -240,73 +266,73 @@ const SignDocumentPage = () => {
                   setSigConfirmed(false);
                   setPdfPages([]);
                   setPreviewUrl(null);
+                  setExtractedText(null);
+                  setShowExtractedText(false);
                 }}
               />
-            </div>
-
-            {file && (
-              <div>
-                <h2 className="text-sm font-medium text-muted-foreground mb-2 sm:mb-3">📝 Estrai testo dal documento</h2>
-                <div className="flex flex-col sm:flex-row gap-2 items-start">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-1.5 text-xs sm:text-sm w-full sm:w-auto"
-                    disabled={extracting}
-                    onClick={async () => {
-                      if (file.type === "application/pdf" && pdfPages.length > 0) {
-                        const resp = await fetch(pdfPages[0].dataUrl);
-                        const blob = await resp.blob();
-                        const imgFile = new File([blob], "page.png", { type: "image/png" });
-                        const text = await extractTextFromFile(imgFile);
-                        if (text) {
-                          setExtractedText(text);
-                          setShowExtractedText(true);
+              {file && (
+                <div className="mt-3 space-y-2">
+                  <div className="flex flex-col sm:flex-row gap-2 items-start">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5 text-xs sm:text-sm w-full sm:w-auto"
+                      disabled={extracting}
+                      onClick={async () => {
+                        if (file.type === "application/pdf" && pdfPages.length > 0) {
+                          const resp = await fetch(pdfPages[0].dataUrl);
+                          const blob = await resp.blob();
+                          const imgFile = new File([blob], "page.png", { type: "image/png" });
+                          const text = await extractTextFromFile(imgFile);
+                          if (text) {
+                            setExtractedText(text);
+                            setShowExtractedText(true);
+                          }
+                        } else if (file.type.startsWith("image/")) {
+                          const text = await extractTextFromFile(file);
+                          if (text) {
+                            setExtractedText(text);
+                            setShowExtractedText(true);
+                          }
+                        } else {
+                          toast.info("Formato non supportato per OCR. Usa un'immagine o un PDF.");
                         }
-                      } else if (file.type.startsWith("image/")) {
-                        const text = await extractTextFromFile(file);
-                        if (text) {
-                          setExtractedText(text);
-                          setShowExtractedText(true);
-                        }
-                      } else {
-                        toast.info("Formato non supportato per OCR. Usa un'immagine o un PDF.");
-                      }
-                    }}
-                  >
-                    {extracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanText className="w-4 h-4" />}
-                    {extracting ? "Estrazione..." : "Estrai testo (OCR)"}
-                  </Button>
-                </div>
-                {showExtractedText && extractedText !== null && (
-                  <div className="mt-3 space-y-2">
-                    <label className="text-xs font-medium text-muted-foreground">Testo estratto (modificabile):</label>
-                    <Textarea
-                      value={extractedText}
-                      onChange={(e) => setExtractedText(e.target.value)}
-                      className="min-h-[120px] sm:min-h-[150px] text-sm"
-                      placeholder="Nessun testo estratto..."
-                    />
-                    <div className="flex flex-col sm:flex-row gap-2 mt-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="w-full sm:w-auto"
-                        onClick={() => {
-                          navigator.clipboard.writeText(extractedText);
-                          toast.success("Testo copiato!");
-                        }}
-                      >
-                        Copia testo
-                      </Button>
-                      <Button size="sm" variant="ghost" className="w-full sm:w-auto" onClick={() => setShowExtractedText(false)}>
-                        Nascondi
-                      </Button>
-                    </div>
+                      }}
+                    >
+                      {extracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanText className="w-4 h-4" />}
+                      {extracting ? "Estrazione in corso..." : "Estrai testo (OCR)"}
+                    </Button>
                   </div>
-                )}
-              </div>
-            )}
+                  {showExtractedText && extractedText !== null && (
+                    <div className="space-y-2">
+                      <label className="text-xs font-medium text-muted-foreground">Testo estratto (modificabile):</label>
+                      <Textarea
+                        value={extractedText}
+                        onChange={(e) => setExtractedText(e.target.value)}
+                        className="min-h-[120px] sm:min-h-[150px] text-sm"
+                        placeholder="Nessun testo estratto..."
+                      />
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="w-full sm:w-auto"
+                          onClick={() => {
+                            navigator.clipboard.writeText(extractedText);
+                            toast.success("Testo copiato!");
+                          }}
+                        >
+                          Copia testo
+                        </Button>
+                        <Button size="sm" variant="ghost" className="w-full sm:w-auto" onClick={() => setShowExtractedText(false)}>
+                          Nascondi
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
             <div>
               <h2 className="text-sm font-medium text-muted-foreground mb-2 sm:mb-3">2. Disegna la tua firma</h2>
@@ -417,6 +443,7 @@ const SignDocumentPage = () => {
                                 />
                                 {isSelected && (
                                   <DraggableSignature
+                                    ref={draggableSigRef}
                                     signatureDataUrl={signatureDataUrl}
                                     containerRef={previewContainerRef}
                                     onConfirm={handleConfirmPosition}
@@ -444,6 +471,7 @@ const SignDocumentPage = () => {
                           className="block max-w-full max-h-[400px] sm:max-h-[500px] object-contain rounded pointer-events-none"
                         />
                         <DraggableSignature
+                          ref={draggableSigRef}
                           signatureDataUrl={signatureDataUrl}
                           containerRef={previewContainerRef}
                           onConfirm={handleConfirmPosition}
@@ -455,6 +483,28 @@ const SignDocumentPage = () => {
                     </div>
                   )}
                 </div>
+              </div>
+            )}
+
+            {/* Confirm/reset position buttons — outside the document sheet */}
+            {showPreviewWithSignature && (
+              <div className="flex gap-2">
+                {!activeConfirmed ? (
+                  <Button
+                    className="flex-1 gap-2"
+                    onClick={() => draggableSigRef.current?.confirm()}
+                  >
+                    <Check className="w-4 h-4" /> Conferma posizione
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    className="flex-1 gap-2"
+                    onClick={() => draggableSigRef.current?.reset()}
+                  >
+                    <RotateCcw className="w-4 h-4" /> Sposta di nuovo
+                  </Button>
+                )}
               </div>
             )}
 
@@ -503,7 +553,7 @@ const SignDocumentPage = () => {
           }, 300);
         }
       }}>
-        <DialogContent className="max-w-4xl h-[85vh] flex flex-col p-0">
+        <DialogContent className="max-w-4xl h-[85dvh] flex flex-col p-0">
           <DialogHeader className="px-4 py-3 border-b">
             <DialogTitle>Anteprima Documento</DialogTitle>
             <DialogDescription>
@@ -526,6 +576,35 @@ const SignDocumentPage = () => {
               handleDownload();
             }} className="gap-2">
               <Download className="w-4 h-4" /> Scarica
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showRegisterPrompt} onOpenChange={setShowRegisterPrompt}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("sign.registerPromptTitle")}</DialogTitle>
+            <DialogDescription className="text-left pt-1">
+              {t("sign.registerPromptDesc")}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col-reverse sm:flex-row gap-2 sm:justify-end pt-2">
+            <Button variant="outline" onClick={() => setShowRegisterPrompt(false)}>
+              {t("sign.registerPromptLater")}
+            </Button>
+            <Button
+              onClick={() => {
+                setShowRegisterPrompt(false);
+                navigate("/login", {
+                  state: {
+                    from: `${location.pathname}${location.search}`,
+                    forwardState: location.state,
+                  },
+                });
+              }}
+            >
+              {t("sign.registerPromptCta")}
             </Button>
           </div>
         </DialogContent>
