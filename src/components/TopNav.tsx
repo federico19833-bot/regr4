@@ -1,7 +1,8 @@
-import { Home, Archive, Shield, User, LogOut, Globe, Search, BookOpen } from "lucide-react";
+import { Archive, Shield, User, LogOut, Globe, Search } from "lucide-react";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDocBotNav } from "@/contexts/DocBotNavContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useLanguage } from "@/contexts/LanguageContext";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
@@ -11,6 +12,7 @@ import { useState, useRef } from "react";
 const TopNav = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { askFromNavBar } = useDocBotNav();
   const { user, signOut } = useAuth();
   const { isAdmin, loading: adminLoading } = useIsAdmin();
   const isMobile = useIsMobile();
@@ -24,9 +26,28 @@ const TopNav = () => {
     setSearchQuery("");
   };
 
+  const scrollToHomeDocBot = () => {
+    document.getElementById("home-docbot")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setTimeout(() => document.getElementById("home-docbot-input")?.focus(), 400);
+  };
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (searchQuery.trim()) goToAssistant(searchQuery);
+    const q = searchQuery.trim();
+
+    // Home: rispondi subito nella pagina con DOCBOT, senza navigare
+    if (location.pathname === "/") {
+      if (q) {
+        askFromNavBar(q);
+        setSearchQuery("");
+        scrollToHomeDocBot();
+      } else {
+        scrollToHomeDocBot();
+      }
+      return;
+    }
+
+    if (q) goToAssistant(searchQuery);
     else goToAssistant();
   };
 
@@ -53,15 +74,18 @@ const TopNav = () => {
 
         {/* Search bar – centro */}
         {isMobile ? (
-          /* Mobile: icona Globe che va alla pagina */
           <button
-            onClick={() => goToAssistant()}
+            type="button"
+            onClick={() => {
+              if (location.pathname === "/") scrollToHomeDocBot();
+              else goToAssistant();
+            }}
             className={`flex items-center justify-center w-9 h-9 rounded-xl transition-colors ml-1 shrink-0 ${
               location.pathname === "/assistente-documenti"
                 ? "bg-primary text-primary-foreground"
                 : "bg-muted text-muted-foreground hover:text-primary hover:bg-primary/10"
             }`}
-            title="Chiedi a DOCBOT"
+            title={location.pathname === "/" ? "Chiedi a DOCBOT (home)" : "Chiedi a DOCBOT"}
           >
             <Globe className="w-4 h-4" />
           </button>
@@ -77,8 +101,11 @@ const TopNav = () => {
                 ref={searchRef}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                onFocus={() => { if (!searchQuery) goToAssistant(); }}
-                placeholder="Chiedi un documento o visto..."
+                placeholder={
+                  location.pathname === "/"
+                    ? "Chiedi a DOCBOT dalla home…"
+                    : "Chiedi un documento o visto..."
+                }
                 className="w-full h-9 pl-8 pr-9 bg-muted/60 hover:bg-muted border border-transparent focus:border-primary/40 focus:bg-background rounded-xl text-sm text-foreground placeholder:text-muted-foreground outline-none transition-all"
               />
               <button
@@ -95,8 +122,6 @@ const TopNav = () => {
         {/* Right actions */}
         <div className="ml-auto flex items-center gap-1 sm:gap-2 shrink-0">
           <LanguageSwitcher />
-          {navButton("/", <Home className="w-4 h-4" />, t("nav.home"))}
-          {navButton("/moduli", <BookOpen className="w-4 h-4" />, "Moduli")}
           {user && navButton("/signatures", <Archive className="w-4 h-4" />, t("nav.mySignatures"))}
           {user && navButton("/profile", <User className="w-4 h-4" />, t("nav.profile"))}
           {user && !adminLoading && isAdmin && (

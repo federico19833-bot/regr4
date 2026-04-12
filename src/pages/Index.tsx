@@ -1,4 +1,5 @@
 import HeroSection from "@/components/HeroSection";
+import HomeDocBot from "@/components/HomeDocBot";
 import HowItWorks from "@/components/HowItWorks";
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
@@ -29,6 +30,8 @@ const Index = () => {
   return (
     <div className="min-h-screen pt-nav pb-24 sm:pb-28">
       <HeroSection onUploadClick={() => (window.location.href = "/sign")} />
+
+      <HomeDocBot />
       
       {isAdmin && adminNote && (
         <div className="max-w-4xl mx-auto px-4 mt-8 mb-12">

@@ -4,6 +4,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { DocBotNavProvider } from "@/contexts/DocBotNavContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import Index from "./pages/Index.tsx";
 import LoginPage from "./pages/LoginPage.tsx";
@@ -37,6 +38,7 @@ const App = () => (
       <BrowserRouter>
         <LanguageProvider>
           <AuthProvider>
+            <DocBotNavProvider>
             <div className="relative isolate min-h-svh bg-transparent text-foreground dark">
               <AuroraBackground />
               <div className="relative z-10">
@@ -63,6 +65,7 @@ const App = () => (
                 <BottomNav />
               </div>
             </div>
+            </DocBotNavProvider>
           </AuthProvider>
         </LanguageProvider>
       </BrowserRouter>

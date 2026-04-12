@@ -1,8 +1,9 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { Send, Loader2, Globe, ChevronRight, Sparkles, Download, PenLine } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
 import { getModulesById, type OfficialModule } from "@/data/officialModules";
+import { useDocBotNav } from "@/contexts/DocBotNavContext";
 
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/document-assistant`;
 
@@ -25,15 +26,18 @@ const QUICK = [
 
 const HomeDocBot = () => {
   const navigate = useNavigate();
+  const { registerHomeAsk } = useDocBotNav();
   const [input, setInput] = useState("");
   const [question, setQuestion] = useState<string | null>(null);
   const [answer, setAnswer] = useState<string | null>(null);
   const [suggestedModules, setSuggestedModules] = useState<OfficialModule[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const askingRef = useRef(false);
 
-  const ask = async (text: string) => {
-    if (!text.trim() || isLoading) return;
+  const ask = useCallback(async (text: string) => {
+    if (!text.trim() || askingRef.current) return;
+    askingRef.current = true;
     setQuestion(text);
     setAnswer(null);
     setSuggestedModules([]);
@@ -43,59 +47,66 @@ const HomeDocBot = () => {
     let accumulated = "";
 
     try {
-      const resp = await fetch(CHAT_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
-        },
-        body: JSON.stringify({ messages: [{ role: "user", content: text }] }),
-      });
+      try {
+        const resp = await fetch(CHAT_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+          },
+          body: JSON.stringify({ messages: [{ role: "user", content: text }] }),
+        });
 
-      if (!resp.ok || !resp.body) throw new Error("Errore di rete");
+        if (!resp.ok || !resp.body) throw new Error("Errore di rete");
 
-      const reader = resp.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = "";
-      let done = false;
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = "";
+        let done = false;
 
-      while (!done) {
-        const { done: d, value } = await reader.read();
-        if (d) break;
-        buf += decoder.decode(value, { stream: true });
+        while (!done) {
+          const { done: d, value } = await reader.read();
+          if (d) break;
+          buf += decoder.decode(value, { stream: true });
 
-        let idx: number;
-        while ((idx = buf.indexOf("\n")) !== -1) {
-          let line = buf.slice(0, idx);
-          buf = buf.slice(idx + 1);
-          if (line.endsWith("\r")) line = line.slice(0, -1);
-          if (!line.startsWith("data: ")) continue;
-          const json = line.slice(6).trim();
-          if (json === "[DONE]") { done = true; break; }
-          try {
-            const parsed = JSON.parse(json);
-            const chunk = parsed.choices?.[0]?.delta?.content as string | undefined;
-            if (chunk) {
-              accumulated += chunk;
-              const { clean } = extractModuleIds(accumulated);
-              setAnswer(clean);
-            }
-          } catch { /* ignore */ }
+          let idx: number;
+          while ((idx = buf.indexOf("\n")) !== -1) {
+            let line = buf.slice(0, idx);
+            buf = buf.slice(idx + 1);
+            if (line.endsWith("\r")) line = line.slice(0, -1);
+            if (!line.startsWith("data: ")) continue;
+            const json = line.slice(6).trim();
+            if (json === "[DONE]") { done = true; break; }
+            try {
+              const parsed = JSON.parse(json);
+              const chunk = parsed.choices?.[0]?.delta?.content as string | undefined;
+              if (chunk) {
+                accumulated += chunk;
+                const { clean } = extractModuleIds(accumulated);
+                setAnswer(clean);
+              }
+            } catch { /* ignore */ }
+          }
         }
+      } catch {
+        setAnswer("Mi dispiace, c'è stato un errore. Riprova o vai alla chat completa.");
       }
-    } catch {
-      setAnswer("Mi dispiace, c'è stato un errore. Riprova o vai alla chat completa.");
+
+      const { ids } = extractModuleIds(accumulated);
+      if (ids.length > 0) setSuggestedModules(getModulesById(ids));
+    } finally {
+      setIsLoading(false);
+      askingRef.current = false;
     }
+  }, []);
 
-    // Estrai i moduli suggeriti dalla risposta finale
-    const { ids } = extractModuleIds(accumulated);
-    if (ids.length > 0) setSuggestedModules(getModulesById(ids));
-
-    setIsLoading(false);
-  };
+  useEffect(() => {
+    registerHomeAsk(ask);
+    return () => registerHomeAsk(null);
+  }, [registerHomeAsk, ask]);
 
   return (
-    <div className="w-full max-w-xl mx-auto px-2 mb-6 sm:mb-8">
+    <div id="home-docbot" className="w-full max-w-xl mx-auto px-2 mb-6 sm:mb-8 scroll-mt-28">
       {/* Header */}
       <div className="flex items-center justify-center gap-2 mb-3">
         <div className="w-6 h-6 rounded-full bg-primary/20 flex items-center justify-center">
@@ -191,6 +202,7 @@ const HomeDocBot = () => {
         {/* Input */}
         <div className="flex items-center gap-2 px-3 py-2.5 border-t border-border/40">
           <input
+            id="home-docbot-input"
             ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
