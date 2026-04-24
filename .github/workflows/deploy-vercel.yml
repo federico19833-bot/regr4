@@ -1,3 +1,5 @@
+# Deploy opzionale via CLI: parte solo se esiste VERCEL_TOKEN.
+# Il sito su Vercel può aggiornarsi anche solo con l’integrazione GitHub del progetto Vercel (come spesso succede).
 name: Deploy to Vercel
 
 on:
@@ -8,19 +10,11 @@ on:
 
 jobs:
   deploy:
+    if: ${{ secrets.VERCEL_TOKEN != '' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Verifica secret Vercel
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          if [ -z "$VERCEL_TOKEN" ]; then
-            echo "::error title=Deploy non eseguito::Aggiungi il secret VERCEL_TOKEN in GitHub: Repository → Settings → Secrets and variables → Actions → New repository secret. Crea il token su https://vercel.com/account/tokens e incollalo come VERCEL_TOKEN."
-            exit 1
-          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -38,11 +32,7 @@ jobs:
         run: npm i -g vercel@latest
 
       - name: Pull Vercel Environment Information
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Deploy to Vercel (Production)
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: vercel deploy --prod --token="$VERCEL_TOKEN"
+        run: vercel deploy --prod --token=${{ secrets.VERCEL_TOKEN }}
