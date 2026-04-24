@@ -1,7 +1,8 @@
 import { useState, useRef, useCallback, useEffect } from "react";
-import { Upload, X, FileText, Image as ImageIcon, Printer } from "lucide-react";
+import { Upload, X, FileText, Image as ImageIcon, Printer, Crop } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import PdfPreview from "@/components/PdfPreview";
+import ImageCropFrame from "@/components/ImageCropFrame";
 import { openPrintWindowFromImages, renderPdfPagesFromFile } from "@/lib/pdf-preview";
 import { toast } from "sonner";
 
@@ -15,16 +16,22 @@ const FileUpload = ({ onFileSelected, currentFile, onClear }: FileUploadProps) =
   const [isDragging, setIsDragging] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isPrinting, setIsPrinting] = useState(false);
+  /** Mostra il ritaglio stile cornice (stesso componente delle altre pagine). */
+  const [cropOpen, setCropOpen] = useState(false);
+  const [cropSession, setCropSession] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!currentFile || currentFile.type === "application/pdf") {
       setPreviewUrl(null);
+      setCropOpen(false);
       return;
     }
 
     const url = URL.createObjectURL(currentFile);
     setPreviewUrl(url);
+    setCropOpen(true);
+    setCropSession((s) => s + 1);
     return () => URL.revokeObjectURL(url);
   }, [currentFile]);
 
@@ -71,6 +78,11 @@ const FileUpload = ({ onFileSelected, currentFile, onClear }: FileUploadProps) =
     }
   };
 
+  const openCropUi = () => {
+    setCropSession((s) => s + 1);
+    setCropOpen(true);
+  };
+
   if (currentFile && (currentFile.type === "application/pdf" || previewUrl)) {
     const isPdf = currentFile.type === "application/pdf";
 
@@ -82,12 +94,19 @@ const FileUpload = ({ onFileSelected, currentFile, onClear }: FileUploadProps) =
           ) : (
             <ImageIcon className="w-5 h-5 text-primary shrink-0" />
           )}
-          <span className="text-sm text-foreground flex-1 min-w-0 break-all">{currentFile.name}</span>
+          <span className="text-sm text-foreground flex-1 min-w-0 break-all">
+            {isPdf ? currentFile.name : "Immagine"}
+          </span>
           <span className="text-xs text-muted-foreground shrink-0">{(currentFile.size / 1024).toFixed(0)} KB</span>
           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={handlePrint} title="Stampa" disabled={isPrinting}>
             <Printer className="w-4 h-4" />
           </Button>
-          <button onClick={onClear} className="text-muted-foreground hover:text-destructive transition-colors">
+          {!isPdf && (
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={openCropUi} title="Ritaglia immagine">
+              <Crop className="w-4 h-4" />
+            </Button>
+          )}
+          <button type="button" onClick={onClear} className="text-muted-foreground hover:text-destructive transition-colors">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -97,13 +116,33 @@ const FileUpload = ({ onFileSelected, currentFile, onClear }: FileUploadProps) =
             <div className="p-3">
               <PdfPreview file={currentFile} />
             </div>
-          ) : (
-            <div className="flex items-center justify-center p-4">
-              <img
-                src={previewUrl!}
-                alt="Anteprima"
-                className="max-w-full max-h-[400px] sm:max-h-[500px] object-contain rounded"
+          ) : cropOpen && previewUrl ? (
+            <div className="p-3">
+              <ImageCropFrame
+                key={cropSession}
+                previewUrl={previewUrl}
+                file={currentFile}
+                imageAlt="Anteprima"
+                onConfirm={(croppedFile) => {
+                  onFileSelected(croppedFile);
+                  setCropOpen(false);
+                  toast.success("Immagine ritagliata.");
+                }}
+                onCancel={() => setCropOpen(false)}
               />
+            </div>
+          ) : (
+            <div className="relative flex items-center justify-center p-4">
+              <Button type="button" size="sm" className="absolute top-3 right-3 z-10 gap-1.5" onClick={openCropUi}>
+                <Crop className="w-4 h-4" /> Ritaglia
+              </Button>
+              <div className="relative inline-block rounded-lg border-2 border-primary/40 p-1 bg-white">
+                <img
+                  src={previewUrl!}
+                  alt="Anteprima"
+                  className="max-w-full max-h-[400px] sm:max-h-[500px] object-contain rounded block"
+                />
+              </div>
             </div>
           )}
         </div>

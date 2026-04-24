@@ -13,7 +13,6 @@ import { useOcrExtract } from "@/hooks/useOcrExtract";
 import { useDocumentHistory } from "@/hooks/useDocumentHistory";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
-import OfficialModulesSection from "@/components/OfficialModulesSection";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
@@ -55,15 +54,6 @@ const SignDocumentPage = () => {
       setFile(state.cameraFile);
     }
   }, [location.state]);
-
-  useEffect(() => {
-    const id = location.hash.replace(/^#/, "");
-    if (id === "moduli-officiali") {
-      requestAnimationFrame(() => {
-        document.getElementById("moduli-officiali")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-    }
-  }, [location.pathname, location.hash]);
 
   useEffect(() => {
     let active = true;
@@ -552,7 +542,6 @@ const SignDocumentPage = () => {
             </div>
           </div>
 
-          <OfficialModulesSection />
         </div>
       </div>
 

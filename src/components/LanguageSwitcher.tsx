@@ -14,12 +14,15 @@ const LanguageSwitcher = () => {
 
   return (
     <Select value={lang} onValueChange={(v) => setLang(v as Lang)}>
-      <SelectTrigger className="w-auto gap-1 h-8 px-2 text-xs border-border bg-card/60 backdrop-blur">
+      <SelectTrigger
+        aria-label="Lingua"
+        className="w-auto gap-1 h-8 px-2 text-xs border-border bg-card/60 backdrop-blur shrink-0"
+      >
         <SelectValue>
           <span>{LANG_FLAGS[lang]}</span>
         </SelectValue>
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent align="end" sideOffset={4}>
         {langs.map((l) => (
           <SelectItem key={l} value={l}>
             <span className="flex items-center gap-2">

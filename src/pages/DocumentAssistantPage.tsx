@@ -88,7 +88,7 @@ const DocumentAssistantPage = () => {
 
   const isWelcomeScreen = messages.length === 0;
 
-  // Auto-send query from TopNav search bar
+  // Auto-send query when opened with navigation state (e.g. deep link)
   useEffect(() => {
     const state = location.state as { initialQuery?: string } | null;
     if (state?.initialQuery && !didAutoSend.current) {
@@ -354,7 +354,7 @@ const DocumentAssistantPage = () => {
             ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Chiedi un documento, un visto, un permesso..."
+            placeholder="Chiedi un documento"
             className="text-sm h-10 flex-1"
             disabled={isLoading}
           />

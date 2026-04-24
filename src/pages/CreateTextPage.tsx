@@ -1,18 +1,21 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { ArrowLeft, Download, Paperclip, X, Save, FileText, Eye, Printer, ChevronDown, ChevronUp, Move, RefreshCw, Camera, ScanText, Loader2 } from "lucide-react";
+import { ArrowLeft, Download, Paperclip, X, Save, FileText, Eye, Printer, ChevronDown, ChevronUp, Move, RefreshCw, Camera, ScanText, Loader2, Crop } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { PDFDocument, rgb, StandardFonts, PDFImage } from "pdf-lib";
 import PdfPreview from "@/components/PdfPreview";
 import { renderPdfPagesFromData, type RenderedPdfPage } from "@/lib/pdf-preview";
 import { openPrintWindowFromImages } from "@/lib/pdf-preview";
 import { useOcrExtract } from "@/hooks/useOcrExtract";
+import SignatureCanvasModal from "@/components/SignatureCanvasModal";
+import ImageCropFrame from "@/components/ImageCropFrame";
 
 interface SavedSignature {
   id: string;
@@ -35,6 +38,62 @@ interface SignaturePosition {
 }
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+
+// StandardFonts in pdf-lib do not support all Unicode chars (especially emoji).
+// This sanitization prevents preview generation crashes in CreateText.
+const sanitizePdfText = (value: string) =>
+  value
+    .replace(/[\u{1F300}-\u{1FAFF}]/gu, "") // emoji blocks
+    .replace(/[^\x20-\x7E\u00A0-\u00FF]/g, " "); // keep Latin-1 + basic ASCII
+
+const fetchBytesWithTimeout = async (input: string, timeoutMs = 8000): Promise<ArrayBuffer> => {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(input, { signal: controller.signal });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    return await response.arrayBuffer();
+  } finally {
+    window.clearTimeout(timer);
+  }
+};
+
+const embedSignatureSafely = async (pdfDoc: PDFDocument, imageData: string): Promise<PDFImage | null> => {
+  try {
+    const bytes = imageData.startsWith("data:")
+      ? await fetchBytesWithTimeout(imageData, 15_000)
+      : await fetchBytesWithTimeout(imageData, 8000);
+    const mime = imageData.match(/^data:([^;]+);/)?.[1]?.toLowerCase() ?? "";
+
+    if (mime.includes("jpeg") || mime.includes("jpg")) {
+      try {
+        return await pdfDoc.embedJpg(bytes);
+      } catch {
+        return await pdfDoc.embedPng(bytes);
+      }
+    }
+
+    if (mime.includes("png")) {
+      try {
+        return await pdfDoc.embedPng(bytes);
+      } catch {
+        return await pdfDoc.embedJpg(bytes);
+      }
+    }
+
+    // Unknown format from DB/storage URL: try both.
+    try {
+      return await pdfDoc.embedPng(bytes);
+    } catch {
+      return await pdfDoc.embedJpg(bytes);
+    }
+  } catch (err) {
+    console.error("embedSignatureSafely error:", err);
+    return null;
+  }
+};
 
 const DEFAULT_TEXT_SIGNATURE_POSITION: SignaturePosition = {
   xPercent: 58,
@@ -91,11 +150,13 @@ const SignaturePlacementSurface = ({
   const dragOffset = useRef({ x: 0, y: 0 });
   const resizeStart = useRef({ mouseX: 0, startWidth: position.widthPercent });
   const [interactionMode, setInteractionMode] = useState<"drag" | "resize" | null>(null);
+  const [positionConfirmed, setPositionConfirmed] = useState(false);
 
   useEffect(() => {
     draftPositionRef.current = position;
     setDraftPosition(position);
     resizeStart.current.startWidth = position.widthPercent;
+    setPositionConfirmed(false);
   }, [position.xPercent, position.yPercent, position.widthPercent]);
 
   useEffect(() => {
@@ -157,6 +218,7 @@ const SignaturePlacementSurface = ({
   }, [interactionMode, updateDraftPosition]);
 
   const handlePointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    if (positionConfirmed) return;
     event.preventDefault();
     event.stopPropagation();
 
@@ -168,30 +230,31 @@ const SignaturePlacementSurface = ({
       y: event.clientY - sigRect.top,
     };
     setInteractionMode("drag");
-  }, []);
+  }, [positionConfirmed]);
 
   const handleResizeDown = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
+    if (positionConfirmed) return;
     event.preventDefault();
     event.stopPropagation();
     resizeStart.current = { mouseX: event.clientX, startWidth: draftPositionRef.current.widthPercent };
     setInteractionMode("resize");
-  }, []);
+  }, [positionConfirmed]);
 
   return (
     <div
       ref={containerRef}
-      className={`relative overflow-hidden rounded-lg border border-border bg-muted/20 ${className}`}
+      className={`relative overflow-hidden rounded-lg border border-border bg-white ${className}`}
       style={{ touchAction: "none" }}
     >
       {children}
 
       <div
         ref={sigRef}
-        className="absolute z-20 select-none cursor-grab active:cursor-grabbing"
+        className={`absolute z-20 select-none ${positionConfirmed ? "cursor-default" : "cursor-grab active:cursor-grabbing"}`}
         style={{ left: `${draftPosition.xPercent}%`, top: `${draftPosition.yPercent}%`, width: `${draftPosition.widthPercent}%` }}
         onPointerDown={handlePointerDown}
       >
-        <div className="relative rounded-lg border-2 border-dashed border-primary bg-background/95 p-2 shadow-lg ring-2 ring-primary/15 backdrop-blur-sm">
+        <div className={`relative rounded-lg border-2 ${positionConfirmed ? "border-primary/70" : "border-dashed border-primary"} bg-background/95 p-2 shadow-lg ring-2 ring-primary/15 backdrop-blur-sm`}>
           <div className="absolute -top-3 -left-3 rounded-full bg-primary p-1 text-primary-foreground shadow-sm">
             <Move className="h-3 w-3" />
           </div>
@@ -202,20 +265,54 @@ const SignaturePlacementSurface = ({
             style={{ filter: "contrast(1.95) brightness(0.78) saturate(0)", minHeight: "28px" }}
             draggable={false}
           />
-          <button
-            type="button"
-            aria-label="Ridimensiona firma"
-            className="absolute -bottom-2 -right-2 flex h-5 w-5 cursor-se-resize items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm"
-            onPointerDown={handleResizeDown}
-          >
-            <span className="text-[10px] font-bold leading-none">⤡</span>
-          </button>
+          {!positionConfirmed && (
+            <button
+              type="button"
+              aria-label="Ridimensiona firma"
+              className="absolute -bottom-2 -right-2 flex h-5 w-5 cursor-se-resize items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm"
+              onPointerDown={handleResizeDown}
+            >
+              <span className="text-[10px] font-bold leading-none">⤡</span>
+            </button>
+          )}
+
+          <div className="mt-2 flex justify-center">
+            {!positionConfirmed ? (
+              <Button
+                type="button"
+                size="sm"
+                className="h-7 px-2.5 text-[11px]"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onUpdate(draftPositionRef.current);
+                  setPositionConfirmed(true);
+                }}
+              >
+                Conferma posizione
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2.5 text-[11px]"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setPositionConfirmed(false);
+                }}
+              >
+                Modifica posizione
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-center px-3">
         <span className="rounded-full bg-background/90 px-2.5 py-1 text-[11px] text-muted-foreground shadow-sm">
-          Trascina la firma e usa l'angolo per ridimensionarla
+          {positionConfirmed ? "Posizione firma confermata" : "Trascina la firma e usa l'angolo per ridimensionarla"}
         </span>
       </div>
 
@@ -273,6 +370,11 @@ const CreateTextPage = () => {
   const [sigOnFooter, setSigOnFooter] = useState(true);
   const [pdfPreviewPages, setPdfPreviewPages] = useState<RenderedPdfPage[] | null>(null);
   const [generatingPreview, setGeneratingPreview] = useState(false);
+  const [showPreviewModal, setShowPreviewModal] = useState(false);
+  const [previewModalUrl, setPreviewModalUrl] = useState<string | null>(null);
+  const [previewIframeKey, setPreviewIframeKey] = useState(0);
+  const [showSignatureModal, setShowSignatureModal] = useState(false);
+  const [cropAttachmentIndex, setCropAttachmentIndex] = useState<number | null>(null);
   const pdfBytesCache = useRef<Uint8Array | null>(null);
 
   useEffect(() => {
@@ -283,7 +385,23 @@ const CreateTextPage = () => {
   useEffect(() => { attachmentsRef.current = attachments; }, [attachments]);
   useEffect(() => () => { attachmentsRef.current.forEach(revokePreview); }, []);
 
+  useEffect(() => {
+    if (cropAttachmentIndex === null) return;
+    const id = window.requestAnimationFrame(() => {
+      document.querySelector("[data-crop-frame='true']")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [cropAttachmentIndex]);
+
   const selectedSig = signatures.find((s) => s.id === selectedSigId);
+
+  useEffect(() => {
+    if (selectedSigId) {
+      setTextSigPosition((prev) => prev ?? { ...DEFAULT_TEXT_SIGNATURE_POSITION });
+    } else {
+      setTextSigPosition(null);
+    }
+  }, [selectedSigId]);
 
   useEffect(() => {
     setPdfPreviewPages(null);
@@ -330,17 +448,7 @@ const CreateTextPage = () => {
     const margin = 50;
     const lineHeight = fontSize * 1.45;
     const maxWidth = pageWidth - margin * 2;
-    const embeddedSignature = selectedSig
-      ? await fetch(selectedSig.image_data)
-          .then((response) => response.arrayBuffer())
-          .then((sigBytes) => {
-            const mime = selectedSig.image_data.match(/^data:([^;]+);/)?.[1] ?? "image/png";
-            return mime === "image/jpeg" || mime === "image/jpg"
-              ? pdfDoc.embedJpg(sigBytes)
-              : pdfDoc.embedPng(sigBytes);
-          })
-          .catch(() => null)
-      : null;
+    const embeddedSignature = selectedSig ? await embedSignatureSafely(pdfDoc, selectedSig.image_data) : null;
 
     let page = pdfDoc.addPage([pageWidth, pageHeight]);
     let y = pageHeight - margin;
@@ -348,15 +456,18 @@ const CreateTextPage = () => {
     const ensureSpace = (h: number) => { if (y - h < margin) { page = pdfDoc.addPage([pageWidth, pageHeight]); y = pageHeight - margin; } };
 
     // Title
-    if (title.trim()) {
+    const safeTitle = sanitizePdfText(title.trim());
+    const safeContent = sanitizePdfText(content);
+
+    if (safeTitle) {
       const ts = Math.min(fontSize + 7, 28);
       ensureSpace(ts + 14);
-      page.drawText(title.trim(), { x: margin, y, font: boldFont, size: ts, color: rgb(0.1, 0.1, 0.18) });
+      page.drawText(safeTitle, { x: margin, y, font: boldFont, size: ts, color: rgb(0.1, 0.1, 0.18) });
       y -= ts + 14;
     }
 
     // Content
-    for (const para of content.split("\n")) {
+    for (const para of safeContent.split("\n")) {
       if (!para.trim()) { ensureSpace(lineHeight); y -= lineHeight; continue; }
       const words = para.split(/\s+/);
       let line = "";
@@ -372,13 +483,8 @@ const CreateTextPage = () => {
       if (line) { ensureSpace(lineHeight); page.drawText(line, { x: margin, y, font, size: fontSize, color: rgb(0.1, 0.1, 0.18) }); y -= lineHeight; }
     }
 
-    // Attachments
+    // Attachments (solo contenuto visivo, senza titolo né nome file nel PDF)
     if (attachments.length > 0) {
-      ensureSpace(30);
-      y -= 12;
-      page.drawText("Allegati", { x: margin, y, font: boldFont, size: Math.max(fontSize, 12), color: rgb(0.1, 0.1, 0.18) });
-      y -= 22;
-
       for (let i = 0; i < attachments.length; i++) {
         const att = attachments[i];
         const mime = att.file.type.toLowerCase();
@@ -396,36 +502,40 @@ const CreateTextPage = () => {
             // Draw signature on image if positioned
             const sigPos = sigPositions[i];
             if (sigPos && embeddedSignature) {
-              const sigW = dims.width * (sigPos.widthPercent / 100);
-              const sigDims = embeddedSignature.scaleToFit(sigW, sigW * 0.5);
-              const sigX = margin + clamp((sigPos.xPercent / 100) * dims.width, 0, Math.max(0, dims.width - sigDims.width));
-              const imageOffsetY = clamp((sigPos.yPercent / 100) * dims.height, 0, Math.max(0, dims.height - sigDims.height));
-              const sigY = imgY + dims.height - imageOffsetY - sigDims.height;
-              page.drawImage(embeddedSignature, { x: sigX, y: sigY, width: sigDims.width, height: sigDims.height });
+              try {
+                const sigW = dims.width * (sigPos.widthPercent / 100);
+                const sigDims = embeddedSignature.scaleToFit(sigW, sigW * 0.5);
+                const sigX = margin + clamp((sigPos.xPercent / 100) * dims.width, 0, Math.max(0, dims.width - sigDims.width));
+                const imageOffsetY = clamp((sigPos.yPercent / 100) * dims.height, 0, Math.max(0, dims.height - sigDims.height));
+                const sigY = imgY + dims.height - imageOffsetY - sigDims.height;
+                page.drawImage(embeddedSignature, { x: sigX, y: sigY, width: sigDims.width, height: sigDims.height });
+              } catch (sigErr) {
+                console.error("Errore disegno firma su allegato:", sigErr);
+              }
             }
 
-            y -= dims.height + 6;
-            page.drawText(att.name, { x: margin, y, font, size: 9, color: rgb(0.4, 0.4, 0.45) });
-            y -= 18;
+            y -= dims.height + 10;
           } catch { /* skip unreadable image */ }
         } else {
-          ensureSpace(40);
-          page.drawRectangle({ x: margin, y: y - 32, width: maxWidth, height: 32, borderWidth: 1, borderColor: rgb(0.84, 0.84, 0.88), color: rgb(0.98, 0.98, 0.99) });
-          page.drawText(`📎 ${att.name}`, { x: margin + 10, y: y - 22, font, size: 10, color: rgb(0.2, 0.2, 0.24) });
-          y -= 44;
+          ensureSpace(12);
+          y -= 12;
         }
       }
     }
 
     if (embeddedSignature && textSigPosition) {
-      const firstPage = pdfDoc.getPages()[0];
-      const drawableHeight = pageHeight - margin * 2;
-      const sigW = maxWidth * (textSigPosition.widthPercent / 100);
-      const sigDims = embeddedSignature.scaleToFit(sigW, sigW * 0.5);
-      const sigX = margin + clamp((textSigPosition.xPercent / 100) * maxWidth, 0, Math.max(0, maxWidth - sigDims.width));
-      const textOffsetY = clamp((textSigPosition.yPercent / 100) * drawableHeight, 0, Math.max(0, drawableHeight - sigDims.height));
-      const sigY = pageHeight - margin - textOffsetY - sigDims.height;
-      firstPage.drawImage(embeddedSignature, { x: sigX, y: sigY, width: sigDims.width, height: sigDims.height });
+      try {
+        const firstPage = pdfDoc.getPages()[0];
+        const drawableHeight = pageHeight - margin * 2;
+        const sigW = maxWidth * (textSigPosition.widthPercent / 100);
+        const sigDims = embeddedSignature.scaleToFit(sigW, sigW * 0.5);
+        const sigX = margin + clamp((textSigPosition.xPercent / 100) * maxWidth, 0, Math.max(0, maxWidth - sigDims.width));
+        const textOffsetY = clamp((textSigPosition.yPercent / 100) * drawableHeight, 0, Math.max(0, drawableHeight - sigDims.height));
+        const sigY = pageHeight - margin - textOffsetY - sigDims.height;
+        firstPage.drawImage(embeddedSignature, { x: sigX, y: sigY, width: sigDims.width, height: sigDims.height });
+      } catch (sigErr) {
+        console.error("Errore disegno firma sul testo:", sigErr);
+      }
     }
 
     // Footer signature
@@ -434,9 +544,13 @@ const CreateTextPage = () => {
       y -= 12;
       page.drawText("Firma", { x: margin, y, font: boldFont, size: 12, color: rgb(0.1, 0.1, 0.18) });
       y -= 18;
-      const sigDims = embeddedSignature.scaleToFit(180, 60);
-      ensureSpace(sigDims.height);
-      page.drawImage(embeddedSignature, { x: margin, y: y - sigDims.height, width: sigDims.width, height: sigDims.height });
+      try {
+        const sigDims = embeddedSignature.scaleToFit(180, 60);
+        ensureSpace(sigDims.height);
+        page.drawImage(embeddedSignature, { x: margin, y: y - sigDims.height, width: sigDims.width, height: sigDims.height });
+      } catch (sigErr) {
+        console.error("Errore disegno firma in calce:", sigErr);
+      }
     }
 
     return await pdfDoc.save();
@@ -463,6 +577,17 @@ const CreateTextPage = () => {
         if (numericKey < idx) next[numericKey] = value;
         if (numericKey > idx) next[numericKey - 1] = { ...value, attachmentIndex: numericKey - 1 };
       });
+      return next;
+    });
+  };
+
+  const updateAttachmentFile = (index: number, newFile: File) => {
+    setAttachments((prev) => {
+      const next = [...prev];
+      const current = next[index];
+      if (!current) return prev;
+      revokePreview(current);
+      next[index] = buildAttachment(newFile);
       return next;
     });
   };
@@ -495,13 +620,29 @@ const CreateTextPage = () => {
     try {
       const bytes = await generatePdfBytes();
       pdfBytesCache.current = bytes;
-      const pages = await renderPdfPagesFromData(bytes, 1.5);
-      setPdfPreviewPages(pages);
+      const blob = new Blob([bytes], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      if (previewModalUrl) URL.revokeObjectURL(previewModalUrl);
+      setPreviewModalUrl(url);
+      setPreviewIframeKey((k) => k + 1);
+      setShowPreviewModal(true);
+
+      // Thumbnail rendering can hang on some PDF.js paths: never block the UI spinner on it.
+      void (async () => {
+        try {
+          const pages = await renderPdfPagesFromData(bytes, 1.2);
+          setPdfPreviewPages(pages);
+        } catch {
+          setPdfPreviewPages(null);
+        }
+      })();
     } catch (err) {
       console.error(err);
-      toast.error("Errore nella generazione anteprima");
+      const msg = err instanceof Error ? err.message : "Errore sconosciuto";
+      toast.error(`Errore nella generazione anteprima: ${msg}`);
+    } finally {
+      setGeneratingPreview(false);
     }
-    setGeneratingPreview(false);
   };
 
   const handleDownloadPdf = async () => {
@@ -530,18 +671,32 @@ const CreateTextPage = () => {
     setPrinting(false);
   };
 
+  const handleNewSignature = (dataUrl: string) => {
+    const tempId = `temp-signature-${Date.now()}`;
+    const tempName = "Nuova firma";
+    const newSignature: SavedSignature = {
+      id: tempId,
+      name: tempName,
+      image_data: dataUrl,
+    };
+    setSignatures((prev) => [newSignature, ...prev]);
+    setSelectedSigId(tempId);
+    setShowSignatureModal(false);
+    toast.success("Nuova firma aggiunta e selezionata.");
+  };
+
   if (!user) return null;
 
   const hasContent = Boolean(title.trim() || content.trim() || attachments.length || selectedSig);
   const textPreviewContent = (
     <div className="min-h-[320px] px-8 py-6 pb-20">
       {title.trim() ? (
-        <h2 className="mb-4 font-semibold break-words text-foreground" style={{ fontFamily: previewFontFamily, fontSize: `${Math.min(fontSize + 7, 28)}px`, lineHeight: 1.2 }}>
+        <h2 className="mb-4 font-semibold break-words text-[#111827]" style={{ fontFamily: previewFontFamily, fontSize: `${Math.min(fontSize + 7, 28)}px`, lineHeight: 1.2 }}>
           {title.trim()}
         </h2>
       ) : null}
       {content.trim() ? (
-        <div className="whitespace-pre-wrap break-words text-foreground" style={{ fontFamily: previewFontFamily, fontSize: `${fontSize}px`, lineHeight: 1.45 }}>
+        <div className="whitespace-pre-wrap break-words text-[#111827]" style={{ fontFamily: previewFontFamily, fontSize: `${fontSize}px`, lineHeight: 1.45 }}>
           {content}
         </div>
       ) : (
@@ -557,7 +712,7 @@ const CreateTextPage = () => {
           <Button variant="ghost" size="icon" onClick={() => navigate("/")}>
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <h1 className="text-2xl font-bold text-foreground">Crea documento</h1>
+          <h1 className="text-2xl font-bold text-foreground">Crea testo</h1>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
@@ -620,7 +775,6 @@ const CreateTextPage = () => {
                       ref={cameraInputRef}
                       type="file"
                       accept="image/*"
-                      capture="environment"
                       className="hidden"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
@@ -637,31 +791,44 @@ const CreateTextPage = () => {
                     <div className="space-y-2 pt-1 border-t border-border/50">
                       <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Scegli una foto da scansionare:</p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {attachments.filter(a => a.kind === "image").map((att, i) => (
-                          <div key={`ocr-list-${att.name}-${i}`} className="flex items-center justify-between bg-background border border-border rounded-lg p-2 group hover:border-primary/50 transition-colors">
+                        {attachments.map((att, attachmentIdx) => (
+                          att.kind !== "image" ? null : (
+                          <div key={`ocr-list-${att.name}-${attachmentIdx}`} className="flex items-center justify-between bg-background border border-border rounded-lg p-2 group hover:border-primary/50 transition-colors">
                             <div className="flex items-center gap-2 min-w-0">
                               {att.previewUrl && (
                                 <img src={att.previewUrl} className="w-8 h-8 rounded object-cover border border-border" alt="" />
                               )}
                               <span className="text-xs font-medium truncate">{att.name}</span>
                             </div>
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              className="h-7 px-3 text-[11px] gap-1.5 font-semibold shrink-0"
-                              disabled={extracting}
-                              onClick={async () => {
-                                const text = await extractTextFromFile(att.file);
-                                if (text) {
-                                  setOcrText(text);
-                                  setShowOcrText(true);
-                                }
-                              }}
-                            >
-                              {extracting ? <Loader2 className="w-3 h-3 animate-spin" /> : <ScanText className="w-3 h-3" />}
-                              {extracting ? "Scansione..." : "Leggi testo"}
-                            </Button>
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2 text-[11px] gap-1.5 font-semibold shrink-0"
+                                onClick={() => setCropAttachmentIndex(attachmentIdx)}
+                              >
+                                <Crop className="w-3 h-3" />
+                                Ritaglia
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                className="h-7 px-3 text-[11px] gap-1.5 font-semibold shrink-0"
+                                disabled={extracting}
+                                onClick={async () => {
+                                  const text = await extractTextFromFile(att.file);
+                                  if (text) {
+                                    setOcrText(text);
+                                    setShowOcrText(true);
+                                  }
+                                }}
+                              >
+                                {extracting ? <Loader2 className="w-3 h-3 animate-spin" /> : <ScanText className="w-3 h-3" />}
+                                {extracting ? "Scansione..." : "Leggi testo"}
+                              </Button>
+                            </div>
                           </div>
+                          )
                         ))}
                       </div>
                     </div>
@@ -724,6 +891,22 @@ const CreateTextPage = () => {
 
             <div>
               <label className="text-sm font-medium text-muted-foreground mb-2 block">Firma</label>
+              <Button
+                variant="default"
+                size="sm"
+                className="mb-3 gap-1.5"
+                onClick={() => setShowSignatureModal(true)}
+              >
+                <FileText className="w-4 h-4" /> Disegna nuova firma
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mb-3 ml-2 gap-1.5"
+                onClick={() => navigate("/signatures")}
+              >
+                Gestisci firme salvate
+              </Button>
               {signatures.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   Nessuna firma salvata.{" "}
@@ -735,9 +918,16 @@ const CreateTextPage = () => {
                     <button
                       key={sig.id}
                       onClick={() => setSelectedSigId(selectedSigId === sig.id ? null : sig.id)}
-                      className={`border rounded-xl p-3 flex flex-col items-center gap-2 transition-colors ${selectedSigId === sig.id ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"}`}
+                      className={`border rounded-xl p-3 flex flex-col items-center gap-2 transition-colors ${selectedSigId === sig.id ? "border-primary bg-primary/10 ring-2 ring-primary/20" : "border-border bg-white hover:border-primary/50"}`}
                     >
-                      <img src={sig.image_data} alt={sig.name} className="h-10 object-contain" />
+                      <div className="w-full rounded-md border border-border bg-white p-2 shadow-sm">
+                        <img
+                          src={sig.image_data}
+                          alt={sig.name}
+                          className="h-10 w-full object-contain"
+                          style={{ filter: "contrast(2.3) brightness(0.65) saturate(0)" }}
+                        />
+                      </div>
                       <span className="text-xs text-muted-foreground truncate w-full text-center">{sig.name}</span>
                     </button>
                   ))}
@@ -752,7 +942,7 @@ const CreateTextPage = () => {
             </div>
 
             <div>
-              <label className="text-sm font-medium text-muted-foreground mb-2 block">Allegati</label>
+              <label className="text-sm font-medium text-muted-foreground mb-2 block">File caricati</label>
               <input ref={fileInputRef} type="file" multiple className="hidden" onChange={handleAttach} />
               <Button variant="outline" size="sm" className="gap-1.5" onClick={() => fileInputRef.current?.click()}>
                 <Paperclip className="w-4 h-4" /> Allega file
@@ -765,22 +955,33 @@ const CreateTextPage = () => {
                         <span className="text-sm text-foreground truncate flex-1">{att.name}</span>
                         <span className="text-xs text-muted-foreground">{(att.file.size / 1024).toFixed(0)} KB</span>
                         {att.kind === "image" && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground hover:text-primary"
-                            title="Estrai testo da questa immagine"
-                            disabled={extracting}
-                            onClick={async () => {
-                              const text = await extractTextFromFile(att.file);
-                              if (text) {
-                                setOcrText(text);
-                                setShowOcrText(true);
-                              }
-                            }}
-                          >
-                            {extracting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanText className="h-4 w-4" />}
-                          </Button>
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-muted-foreground hover:text-primary"
+                              title="Ritaglia questa immagine"
+                              onClick={() => setCropAttachmentIndex(i)}
+                            >
+                              <Crop className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-muted-foreground hover:text-primary"
+                              title="Estrai testo da questa immagine"
+                              disabled={extracting}
+                              onClick={async () => {
+                                const text = await extractTextFromFile(att.file);
+                                if (text) {
+                                  setOcrText(text);
+                                  setShowOcrText(true);
+                                }
+                              }}
+                            >
+                              {extracting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanText className="h-4 w-4" />}
+                            </Button>
+                          </>
                         )}
                         <button onClick={() => removeAttachment(i)} className="text-muted-foreground hover:text-destructive"><X className="w-4 h-4" /></button>
                       </div>
@@ -788,21 +989,24 @@ const CreateTextPage = () => {
                 </div>
               )}
             </div>
-
-             <div className="flex gap-3 pt-2">
+            <div className="grid grid-cols-2 gap-3 pt-2">
               <Button onClick={handleSave} disabled={saving || !hasContent} className="gap-2 flex-1">
                 <Save className="w-4 h-4" /> {saving ? "Salvataggio..." : "Salva"}
+              </Button>
+              <Button onClick={handleGeneratePreview} disabled={!hasContent} className="gap-2 flex-1" variant="outline">
+                <Eye className="w-4 h-4" /> {generatingPreview ? "Generazione..." : "Anteprima PDF"}
+              </Button>
+              <Button onClick={handleDownloadPdf} disabled={downloading || !hasContent} className="gap-2 flex-1" variant="outline">
+                <Download className="w-4 h-4" /> {downloading ? "Scaricamento..." : "Scarica PDF"}
+              </Button>
+              <Button variant="outline" onClick={handlePrint} disabled={printing || !hasContent} className="gap-2 flex-1">
+                <Printer className="w-4 h-4" /> {printing ? "Preparazione..." : "Stampa"}
               </Button>
             </div>
           </div>
 
           {/* ─── Preview ─── */}
           <div className="space-y-3 lg:sticky lg:top-20">
-            <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-              <Eye className="w-4 h-4" />
-              <span>Anteprima documento</span>
-            </div>
-
             <div className="space-y-3">
               {/* Sezione Testo */}
               <PreviewSection title="📄 Testo">
@@ -817,7 +1021,7 @@ const CreateTextPage = () => {
                     {textPreviewContent}
                   </SignaturePlacementSurface>
                 ) : (
-                  <div className="relative rounded-lg border border-border bg-background">
+                  <div className="relative rounded-lg border border-border bg-white">
                     {textPreviewContent}
                     {selectedSig && (
                       <div className="absolute bottom-3 right-3 z-10">
@@ -830,27 +1034,54 @@ const CreateTextPage = () => {
                 )}
               </PreviewSection>
 
-              {/* Sezione Allegati */}
               {attachments.length > 0 && (
-                <PreviewSection title={`📎 Allegati (${attachments.length})`}>
+                <PreviewSection title={`📎 (${attachments.length})`}>
                   <div className="space-y-4">
                     {attachments.map((att, i) => (
                       <div key={`prev-${att.name}-${i}`} className="space-y-2">
                         {att.kind === "image" && att.previewUrl ? (
-                          selectedSig && sigPositions[i] ? (
-                            <SignaturePlacementSurface
-                              signatureDataUrl={selectedSig.image_data}
-                              position={sigPositions[i]}
-                              onUpdate={(pos) => updateSigPosition(i, pos)}
-                              onRemove={() => toggleSigOnImage(i)}
-                            >
-                              <img src={att.previewUrl} alt={att.name} className="w-full block pointer-events-none select-none" draggable={false} />
-                            </SignaturePlacementSurface>
+                          cropAttachmentIndex === i ? (
+                            <ImageCropFrame
+                              previewUrl={att.previewUrl}
+                              file={att.file}
+                              imageAlt=""
+                              onConfirm={(croppedFile) => {
+                                updateAttachmentFile(i, croppedFile);
+                                setCropAttachmentIndex(null);
+                                toast.success("Immagine ritagliata.");
+                              }}
+                              onCancel={() => setCropAttachmentIndex(null)}
+                            />
+                          ) : selectedSig && sigPositions[i] ? (
+                            <div className="space-y-2">
+                              <div className="flex justify-end">
+                                <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setCropAttachmentIndex(i)}>
+                                  <Crop className="w-4 h-4" /> Ritaglia foto
+                                </Button>
+                              </div>
+                              <SignaturePlacementSurface
+                                signatureDataUrl={selectedSig.image_data}
+                                position={sigPositions[i]}
+                                onUpdate={(pos) => updateSigPosition(i, pos)}
+                                onRemove={() => toggleSigOnImage(i)}
+                              >
+                                <img src={att.previewUrl} alt="" className="w-full block pointer-events-none select-none rounded-lg border-2 border-primary/40" draggable={false} />
+                              </SignaturePlacementSurface>
+                            </div>
                           ) : (
-                            <div className="relative rounded-lg border border-border overflow-hidden bg-muted/20">
-                              <img src={att.previewUrl} alt={att.name} className="w-full block" />
+                            <div className="relative rounded-lg border border-border overflow-hidden bg-white">
+                              <img src={att.previewUrl} alt="" className="w-full block rounded-lg border-2 border-primary/40" />
+                              <button
+                                type="button"
+                                onClick={() => setCropAttachmentIndex(i)}
+                                className="absolute top-2 left-2 z-10 bg-background/90 text-foreground text-xs px-3 py-1.5 rounded-lg shadow hover:bg-background transition-colors flex items-center gap-1.5"
+                              >
+                                <Crop className="w-3.5 h-3.5" />
+                                Ritaglia
+                              </button>
                               {selectedSig && (
                                 <button
+                                  type="button"
                                   onClick={() => toggleSigOnImage(i)}
                                   className="absolute bottom-2 right-2 z-10 bg-primary text-primary-foreground text-xs px-3 py-1.5 rounded-lg shadow-lg hover:bg-primary/90 transition-colors"
                                 >
@@ -864,10 +1095,9 @@ const CreateTextPage = () => {
                         ) : (
                           <div className="rounded-lg border border-border bg-muted/20 px-4 py-3 flex items-center gap-3">
                             <FileText className="w-5 h-5 text-muted-foreground" />
-                            <span className="text-sm text-foreground break-all">{att.name}</span>
+                            <span className="text-sm text-muted-foreground">File non visualizzabile in anteprima</span>
                           </div>
                         )}
-                        <p className="text-xs text-muted-foreground">{att.name} — {(att.file.size / 1024).toFixed(0)} KB</p>
                       </div>
                     ))}
                   </div>
@@ -880,23 +1110,13 @@ const CreateTextPage = () => {
                   <div className="bg-background border-2 border-primary/30 rounded-lg px-8 py-6">
                     <p className="text-sm font-medium text-foreground mb-3">Firma in calce al documento</p>
                     <div className="border-t-2 border-foreground/20 pt-4 inline-block">
-                      <img src={selectedSig.image_data} alt={`Firma ${selectedSig.name}`} className="max-h-[100px] object-contain" style={{ filter: "contrast(1.8) brightness(0.85)" }} />
+                      <img src={selectedSig.image_data} alt={`Firma ${selectedSig.name}`} className="max-h-[100px] object-contain bg-white p-2 rounded" style={{ filter: "contrast(2.3) brightness(0.65) saturate(0)" }} />
                     </div>
                     <p className="text-xs text-muted-foreground mt-2">{selectedSig.name}</p>
                   </div>
                 </PreviewSection>
               )}
             </div>
-
-            {/* Genera Anteprima PDF finale */}
-            <Button
-              onClick={handleGeneratePreview}
-              disabled={generatingPreview || !hasContent}
-              className="gap-2 w-full"
-              variant="default"
-            >
-              <Eye className="w-4 h-4" /> {generatingPreview ? "Generazione anteprima..." : "Genera anteprima PDF finale"}
-            </Button>
 
             {/* Anteprima PDF generata */}
             {pdfPreviewPages && (
@@ -932,6 +1152,39 @@ const CreateTextPage = () => {
           </div>
         </div>
       </div>
+      <SignatureCanvasModal
+        open={showSignatureModal}
+        onClose={() => setShowSignatureModal(false)}
+        onConfirm={handleNewSignature}
+      />
+      <Dialog
+        open={showPreviewModal}
+        onOpenChange={(open) => {
+          setShowPreviewModal(open);
+          if (!open && previewModalUrl) {
+            setTimeout(() => {
+              URL.revokeObjectURL(previewModalUrl);
+              setPreviewModalUrl(null);
+            }, 200);
+          }
+        }}
+      >
+        <DialogContent className="max-w-5xl h-[86dvh] p-0 flex flex-col">
+          <DialogHeader className="px-4 py-3 border-b">
+            <DialogTitle>Anteprima PDF finale</DialogTitle>
+          </DialogHeader>
+          <div className="flex-1 min-h-0 bg-white">
+            {previewModalUrl && (
+              <iframe
+                key={previewIframeKey}
+                src={`${previewModalUrl}#toolbar=0`}
+                className="w-full h-full min-h-0 border-0"
+                title="Anteprima PDF"
+              />
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

@@ -1,6 +1,9 @@
-import { useState, useRef, useCallback, useEffect, forwardRef, useImperativeHandle } from "react";
-import { Eye, Plus, Trash2, Check } from "lucide-react";
+import { useState, useRef, useCallback, useEffect, forwardRef, useImperativeHandle, useMemo } from "react";
+import { Plus, Trash2, Check, Crop } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import ImageCropFrame from "@/components/ImageCropFrame";
+import { toast } from "sonner";
+import { stripDelegaLeadingHeadline } from "@/lib/delegaTextDisplay";
 
 interface PlacedSignature {
   id: string;
@@ -21,6 +24,8 @@ interface DelegaPreviewProps {
   availableSignatures: { id: string; name: string; image_data: string }[];
   attachments: File[];
   onSignaturesConfirmed?: (signatures: PlacedSignature[]) => void;
+  /** Sostituisce un allegato dopo il ritaglio (stesso componente cornice delle altre pagine). */
+  onReplaceAttachment?: (index: number, newFile: File) => void;
 }
 
 const A4_WIDTH = 595;
@@ -31,8 +36,15 @@ const SIG_MAX_WIDTH = 450;
 
 type DragMode = { type: "move" | "resize"; sigId: string } | null;
 
-const AttachmentPreviews = ({ attachments }: { attachments: File[] }) => {
+const AttachmentPreviews = ({
+  attachments,
+  onReplaceAttachment,
+}: {
+  attachments: File[];
+  onReplaceAttachment?: (index: number, newFile: File) => void;
+}) => {
   const [urls, setUrls] = useState<string[]>([]);
+  const [cropIndex, setCropIndex] = useState<number | null>(null);
 
   useEffect(() => {
     const newUrls = attachments.map((f) => URL.createObjectURL(f));
@@ -43,18 +55,61 @@ const AttachmentPreviews = ({ attachments }: { attachments: File[] }) => {
     };
   }, [attachments]);
 
+  useEffect(() => {
+    if (cropIndex !== null && cropIndex >= attachments.length) setCropIndex(null);
+  }, [attachments.length, cropIndex]);
+
+  if (attachments.length === 0) return null;
+
   return (
-    <div className="flex gap-2 flex-wrap">
-      {attachments.map((file, i) => (
-        <div key={i} className="border border-border rounded-lg overflow-hidden w-16 h-16 relative group">
-          <img src={urls[i]} alt={file.name} className="w-full h-full object-cover" />
-        </div>
-      ))}
+    <div className="space-y-2">
+      <div className="flex flex-col gap-2">
+        {attachments.map((file, i) => {
+          const u = urls[i];
+          if (!u) return null;
+          const isImage = file.type.startsWith("image/");
+          if (cropIndex === i && isImage && onReplaceAttachment) {
+            return (
+              <div key={i} className="rounded-lg border border-border overflow-hidden bg-background">
+                <ImageCropFrame
+                  previewUrl={u}
+                  file={file}
+                  imageAlt=""
+                  onConfirm={(f) => {
+                    onReplaceAttachment(i, f);
+                    setCropIndex(null);
+                    toast.success("Immagine ritagliata.");
+                  }}
+                  onCancel={() => setCropIndex(null)}
+                />
+              </div>
+            );
+          }
+          return (
+            <div key={i} className="flex flex-wrap items-center gap-2">
+              <div className="border border-border rounded-lg overflow-hidden w-16 h-16 relative shrink-0 bg-white">
+                <img src={u} alt="" className="w-full h-full object-cover" />
+              </div>
+              {isImage && onReplaceAttachment && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 shrink-0 gap-1 text-xs"
+                  onClick={() => setCropIndex(i)}
+                >
+                  <Crop className="w-3.5 h-3.5" /> Ritaglia
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 };
 
-const DelegaPreview = forwardRef<DelegaPreviewHandle, DelegaPreviewProps>(({ title, text, availableSignatures, attachments, onSignaturesConfirmed }, ref) => {
+const DelegaPreview = forwardRef<DelegaPreviewHandle, DelegaPreviewProps>(({ title: _title, text, availableSignatures, attachments, onSignaturesConfirmed, onReplaceAttachment }, ref) => {
   const [placedSigs, setPlacedSigs] = useState<PlacedSignature[]>([]);
   const [confirmedIds, setConfirmedIds] = useState<Set<string>>(new Set());
   const [dragMode, setDragMode] = useState<DragMode>(null);
@@ -175,7 +230,8 @@ const DelegaPreview = forwardRef<DelegaPreviewHandle, DelegaPreviewProps>(({ tit
 
   const handlePointerUp = () => setDragMode(null);
 
-  const hasText = (text ?? "").trim().length > 0;
+  const displayText = useMemo(() => stripDelegaLeadingHeadline(text ?? ""), [text]);
+  const hasText = displayText.trim().length > 0;
 
   /** Escape HTML characters then replace leftover [brackets] with underline spans */
   const safeHtml = (raw: string) =>
@@ -187,14 +243,9 @@ const DelegaPreview = forwardRef<DelegaPreviewHandle, DelegaPreviewProps>(({ tit
 
   return (
     <div className="space-y-3" id="delega-preview-section">
-      <div className="flex items-center gap-2">
-        <Eye className="w-4 h-4 text-primary" />
-        <h3 className="text-sm font-semibold text-foreground">Anteprima documento</h3>
-      </div>
-
       <div
         ref={paperWrapperRef}
-        className="border border-border rounded-xl overflow-hidden bg-muted/30 p-2 sm:p-4 flex justify-center"
+        className="border border-border rounded-xl overflow-hidden bg-white p-2 sm:p-4 flex justify-center"
       >
         {/* Paper sheet – width fixed, height grows with content */}
         <div
@@ -219,13 +270,11 @@ const DelegaPreview = forwardRef<DelegaPreviewHandle, DelegaPreviewProps>(({ tit
           >
             {hasText ? (
               <>
-                {/* Header bar */}
-                <div style={{ height: 6, backgroundColor: "#1a1a2e" }} />
                 <div style={{ padding: "40px 52px 56px 52px" }}>
                   {/* Body text – strip any residual [brackets] just in case */}
                   <div
                     style={{ whiteSpace: "pre-wrap", textAlign: "justify" }}
-                    dangerouslySetInnerHTML={{ __html: safeHtml(text ?? "") }}
+                    dangerouslySetInnerHTML={{ __html: safeHtml(displayText) }}
                   />
                 </div>
               </>
@@ -379,7 +428,7 @@ const DelegaPreview = forwardRef<DelegaPreviewHandle, DelegaPreviewProps>(({ tit
 
       {/* Attachment previews */}
       {attachments.length > 0 && (
-        <AttachmentPreviews attachments={attachments} />
+        <AttachmentPreviews attachments={attachments} onReplaceAttachment={onReplaceAttachment} />
       )}
     </div>
   );

@@ -110,8 +110,8 @@ const ProfilePage = () => {
                     const input = document.createElement("input");
                     input.type = "file";
                     input.accept = "image/*,application/pdf";
-                    input.onchange = async (e: any) => {
-                      const file = e.target.files?.[0];
+                    input.onchange = async (e: Event) => {
+                      const file = (e.target as HTMLInputElement).files?.[0];
                       if (file) {
                         const text = await extractTextFromFile(file);
                         if (text) setBio(text);

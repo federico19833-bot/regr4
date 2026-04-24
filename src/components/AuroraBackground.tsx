@@ -277,7 +277,8 @@ const AuroraBackground = () => {
 
       const ia = img.naturalWidth / img.naturalHeight;
       const ca = W / H;
-      let dw: number, dh: number, dx: number, dy: number;
+      let dw: number;
+      let dh: number;
       if (ca > ia) {
         dw = W * 1.04; dh = dw / ia;
       } else {
@@ -285,8 +286,8 @@ const AuroraBackground = () => {
       }
       // Center with slight mouse parallax
       const { x: mx, y: my } = mouse.current;
-      dx = (W - dw) / 2 + (mx - 0.5) * (dw - W) * 0.015;
-      dy = (H - dh) / 2 + (my - 0.5) * (dh - H) * 0.015;
+      const dx = (W - dw) / 2 + (mx - 0.5) * (dw - W) * 0.015;
+      const dy = (H - dh) / 2 + (my - 0.5) * (dh - H) * 0.015;
 
       ctx.drawImage(img, dx, dy, dw, dh);
 

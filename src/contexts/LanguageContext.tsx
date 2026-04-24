@@ -15,7 +15,9 @@ function getInitialLang(): Lang {
   try {
     const stored = localStorage.getItem(STORAGE_KEY) as Lang | null;
     if (stored && translations[stored]) return stored;
-  } catch {}
+  } catch {
+    void 0;
+  }
   return "it";
 }
 
@@ -24,7 +26,11 @@ export const LanguageProvider = ({ children }: { children: ReactNode }) => {
 
   const setLang = useCallback((l: Lang) => {
     setLangState(l);
-    try { localStorage.setItem(STORAGE_KEY, l); } catch {}
+    try {
+      localStorage.setItem(STORAGE_KEY, l);
+    } catch {
+      void 0;
+    }
   }, []);
 
   const t = useCallback((key: string): string => {

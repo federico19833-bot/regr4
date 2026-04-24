@@ -84,8 +84,6 @@ export interface Comune {
   provincia: string;
 }
 
-let comuniCache: Comune[] | null = null;
-
 export async function searchComune(query: string): Promise<Comune[]> {
   if (query.length < 2) return [];
   try {

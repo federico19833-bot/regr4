@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import { ArrowLeft, FileText, Loader2, Download, Printer, Sparkles, Paperclip, X, Eye, ScanText, PenTool } from "lucide-react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { ArrowLeft, FileText, Loader2, Download, Printer, Sparkles, Paperclip, X, Eye, ScanText, PenTool, Crop } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -8,13 +8,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
-import DelegaAssistant, { DelegaAssistantHandle } from "@/components/DelegaAssistant";
 import CodiceFiscaleInput from "@/components/CodiceFiscaleInput";
 import DelegaPreview, { PlacedSignature } from "@/components/DelegaPreview";
 import type { DelegaPreviewHandle } from "@/components/DelegaPreview";
 import SignatureCanvasModal from "@/components/SignatureCanvasModal";
+import ImageCropFrame from "@/components/ImageCropFrame";
 import { useOcrExtract } from "@/hooks/useOcrExtract";
 import { useDocumentHistory } from "@/hooks/useDocumentHistory";
+import { stripDelegaLeadingHeadline } from "@/lib/delegaTextDisplay";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
@@ -175,7 +176,7 @@ interface SavedSignature {
 
 const AttachmentImage = ({ file }: { file: File }) => {
   const [url, setUrl] = useState<string>("");
-  
+
   useEffect(() => {
     const objectUrl = URL.createObjectURL(file);
     setUrl(objectUrl);
@@ -183,6 +184,67 @@ const AttachmentImage = ({ file }: { file: File }) => {
   }, [file]);
 
   return <img src={url} alt={file.name} className="w-full h-32 object-cover" />;
+};
+
+const DelegaAttachmentCard = ({
+  file,
+  cropping,
+  onStartCrop,
+  onCancelCrop,
+  onCropped,
+  onRemove,
+}: {
+  file: File;
+  cropping: boolean;
+  onStartCrop: () => void;
+  onCancelCrop: () => void;
+  onCropped: (f: File) => void;
+  onRemove: () => void;
+}) => {
+  const previewUrl = useMemo(() => URL.createObjectURL(file), [file]);
+  useEffect(() => () => URL.revokeObjectURL(previewUrl), [previewUrl]);
+  const isImage = file.type.startsWith("image/");
+
+  if (cropping && isImage) {
+    return (
+      <div className="col-span-2 sm:col-span-3 border-2 border-primary/40 rounded-xl overflow-hidden bg-white p-2">
+        <ImageCropFrame
+          previewUrl={previewUrl}
+          file={file}
+          imageAlt={file.name}
+          onConfirm={(f) => {
+            onCropped(f);
+            onCancelCrop();
+            toast.success("Immagine ritagliata.");
+          }}
+          onCancel={onCancelCrop}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative group border-2 border-primary/40 rounded-xl overflow-hidden bg-white">
+      {isImage ? <img src={previewUrl} alt={file.name} className="w-full h-32 object-cover" /> : <AttachmentImage file={file} />}
+      {isImage && (
+        <button
+          type="button"
+          onClick={onStartCrop}
+          className="absolute top-1.5 left-1.5 bg-background/80 backdrop-blur-sm rounded-full p-1 text-muted-foreground hover:text-primary transition-opacity"
+          title="Ritaglia immagine"
+        >
+          <Crop className="w-4 h-4" />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={onRemove}
+        className="absolute top-1.5 right-1.5 bg-background/80 backdrop-blur-sm rounded-full p-1 text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
+      >
+        <X className="w-4 h-4" />
+      </button>
+    </div>
+  );
 };
 
 const DelegaIAPage = () => {
@@ -203,23 +265,24 @@ const DelegaIAPage = () => {
   const [showOcrText, setShowOcrText] = useState(false);
   const [firmaActive, setFirmaActive] = useState(false);
   const [showSignatureModal, setShowSignatureModal] = useState(false);
+  const [cropAttachmentIndex, setCropAttachmentIndex] = useState<number | null>(null);
   const attachInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (cropAttachmentIndex === null) return;
+    const id = window.requestAnimationFrame(() => {
+      document.querySelector("[data-crop-frame='true']")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [cropAttachmentIndex]);
   const firmaRef = useRef<HTMLDivElement>(null);
   const delegaPreviewRef = useRef<DelegaPreviewHandle>(null);
-  const assistantRef = useRef<DelegaAssistantHandle>(null);
   const { extractTextFromFile, extracting } = useOcrExtract();
   const { saveToHistory } = useDocumentHistory();
 
   const handleSignaturesConfirmed = useCallback((sigs: PlacedSignature[]) => {
-    setConfirmedSignatures(prev => {
-      if (sigs.length > prev.length) {
-        assistantRef.current?.sendMessage(
-          `Ho appena confermato la posizione di una firma sul documento "${selectedTemplate?.title || ""}". Spiegami cosa significa confermare la firma, è legalmente valida? Cosa devo sapere?`
-        );
-      }
-      return sigs;
-    });
-  }, [selectedTemplate]);
+    setConfirmedSignatures(sigs);
+  }, []);
 
   useEffect(() => {
     if (!user) {
@@ -238,6 +301,28 @@ const DelegaIAPage = () => {
     setSelectedTemplate(t);
     setFieldValues({});
     setGeneratedText("");
+  };
+
+  const buildLocalFallbackText = (template: DelegaTemplate, values: Record<string, string>) => {
+    const entries = template.fields
+      .map((field) => ({ label: field.label, value: (values[field.key] || "").trim() }))
+      .filter((item) => item.value.length > 0);
+
+    const details = entries.length > 0
+      ? entries.map((item) => `- ${item.label}: ${item.value}`).join("\n")
+      : "- Nessun dato compilato";
+
+    return [
+      `Oggetto: ${template.title}`,
+      "",
+      "Con la presente si conferisce delega secondo i dati sotto riportati.",
+      "",
+      details,
+      "",
+      "Si richiede di considerare valida la presente delega ai fini della pratica indicata.",
+      "",
+      "Firma del delegante",
+    ].join("\n");
   };
 
   const handleGenerate = async () => {
@@ -274,7 +359,9 @@ const DelegaIAPage = () => {
         }
       }
 
-      toast.error(msg);
+      const fallbackText = buildLocalFallbackText(selectedTemplate, fieldValues);
+      setGeneratedText(fallbackText);
+      toast.error(`${msg}. Ho creato una bozza locale modificabile.`);
     }
     setGenerating(false);
   };
@@ -284,7 +371,6 @@ const DelegaIAPage = () => {
     try {
       const pdfDoc = await PDFDocument.create();
       const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-      const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
       const pageWidth = 595;
       const pageHeight = 842;
@@ -296,13 +382,8 @@ const DelegaIAPage = () => {
       let page = pdfDoc.addPage([pageWidth, pageHeight]);
       let y = pageHeight - margin;
 
-      // Title
-      const title = `DELEGA - ${selectedTemplate?.title?.toUpperCase() || ""}`;
-      page.drawText(title, { x: margin, y, font: boldFont, size: 16, color: rgb(0.1, 0.1, 0.18) });
-      y -= 30;
-
-      // Content with line breaks
-      const lines = generatedText.split("\n");
+      const bodyForPdf = stripDelegaLeadingHeadline(generatedText);
+      const lines = bodyForPdf.split("\n");
       for (const rawLine of lines) {
         if (rawLine.trim() === "") {
           y -= lineHeight;
@@ -369,12 +450,9 @@ const DelegaIAPage = () => {
           }
           const imgAspect = embeddedImg.width / embeddedImg.height;
           const attachPage = pdfDoc.addPage([pageWidth, pageHeight]);
-          // Title on attachment page
-          attachPage.drawText("ALLEGATO", { x: margin, y: pageHeight - margin, font: boldFont, size: 14, color: rgb(0.1, 0.1, 0.18) });
-          attachPage.drawText(file.name, { x: margin, y: pageHeight - margin - 18, font, size: 10, color: rgb(0.4, 0.4, 0.4) });
-          // Fit image within page margins
+          // Solo immagine, senza titoli o nome file sulla pagina
           const availW = pageWidth - margin * 2;
-          const availH = pageHeight - margin * 2 - 50; // space for title
+          const availH = pageHeight - margin * 2;
           let imgW = availW;
           let imgH = imgW / imgAspect;
           if (imgH > availH) {
@@ -382,7 +460,7 @@ const DelegaIAPage = () => {
             imgW = imgH * imgAspect;
           }
           const imgX = margin + (availW - imgW) / 2;
-          const imgY = pageHeight - margin - 50 - imgH;
+          const imgY = margin + (availH - imgH) / 2;
           attachPage.drawImage(embeddedImg, { x: imgX, y: imgY, width: imgW, height: imgH });
         } catch (attachErr) {
           console.error("Errore allegato:", attachErr);
@@ -471,6 +549,10 @@ const DelegaIAPage = () => {
     setAttachments((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const updateAttachmentFile = (index: number, newFile: File) => {
+    setAttachments((prev) => prev.map((file, i) => (i === index ? newFile : file)));
+  };
+
   const handlePreviewPdf = async () => {
     setDownloading(true);
     const pdfBytes = await generatePdfBytes();
@@ -527,7 +609,7 @@ const DelegaIAPage = () => {
   // Template selection view
   if (!selectedTemplate) {
     return (
-      <div className="min-h-screen pb-24 pt-nav">
+      <>
         <div className="max-w-7xl mx-auto px-4 py-6 sm:py-10 flex flex-col lg:flex-row gap-6">
           {/* Main content */}
           <div className="flex-1 space-y-6">
@@ -560,19 +642,9 @@ const DelegaIAPage = () => {
             </div>
           </div>
 
-          {/* Assistant sidebar */}
-          <div className="hidden lg:block w-[380px] shrink-0">
-            <div className="sticky top-24 h-[calc(100dvh-10rem)]">
-              <DelegaAssistant />
-            </div>
-          </div>
         </div>
 
-        {/* Mobile: assistant below content */}
-        <div className="lg:hidden max-w-2xl mx-auto px-4 mt-6 h-[400px]">
-          <DelegaAssistant />
-        </div>
-      </div>
+      </>
     );
   }
 
@@ -613,8 +685,8 @@ const DelegaIAPage = () => {
                   const input = document.createElement("input");
                   input.type = "file";
                   input.accept = "image/*,application/pdf";
-                  input.onchange = async (e: any) => {
-                    const file = e.target.files?.[0];
+                  input.onchange = async (e: Event) => {
+                    const file = (e.target as HTMLInputElement).files?.[0];
                     if (file) {
                       const text = await extractTextFromFile(file);
                       if (text) {
@@ -679,18 +751,6 @@ const DelegaIAPage = () => {
                   >
                     Copia tutto
                   </Button>
-                  <Button
-                    size="sm"
-                    className="flex-1 text-xs"
-                    onClick={() => {
-                      assistantRef.current?.sendMessage(
-                        `Ho estratto questo testo con OCR:\n\n${ocrText}\n\nPuoi aiutarmi a compilare i dati della delega "${selectedTemplate.title}" basandoti su queste informazioni?`
-                      );
-                      toast.success("Inviato all'assistente!");
-                    }}
-                  >
-                    Usa per compilare
-                  </Button>
                 </div>
               </div>
             )}
@@ -743,19 +803,6 @@ const DelegaIAPage = () => {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="text-sm font-medium text-muted-foreground">Testo generato (modificabile)</label>
-                  <Button 
-                    variant="ghost" 
-                    size="sm" 
-                    className="h-7 text-xs gap-1.5 text-primary hover:text-primary/80"
-                    onClick={() => {
-                      assistantRef.current?.sendMessage(
-                        `Ho questo testo:\n\n${generatedText}\n\nPuoi migliorarlo, renderlo più professionale o correggere eventuali errori?`
-                      );
-                      toast.success("Richiesta inviata all'assistente!");
-                    }}
-                  >
-                    <Sparkles className="w-3 h-3" /> Chiedi all'IA di migliorarlo
-                  </Button>
                 </div>
                 <Textarea
                   value={generatedText}
@@ -843,11 +890,12 @@ const DelegaIAPage = () => {
             availableSignatures={signatures}
             attachments={attachments}
             onSignaturesConfirmed={handleSignaturesConfirmed}
+            onReplaceAttachment={updateAttachmentFile}
           />
 
           {/* Attachments + Azioni documento - always visible */}
           <div className="space-y-3 pb-32">
-            <label className="text-sm font-medium text-muted-foreground mb-2 block">Allegati e azioni</label>
+            <label className="text-sm font-medium text-muted-foreground mb-2 block">Azioni documento</label>
             <input
               ref={attachInputRef}
               type="file"
@@ -856,8 +904,8 @@ const DelegaIAPage = () => {
               onChange={handleAttachFiles}
             />
 
-            {/* 4 action buttons in a 2x2 grid */}
-            <div className="grid grid-cols-2 gap-2">
+            {/* Action buttons */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               <Button
                 variant="outline"
                 onClick={() => attachInputRef.current?.click()}
@@ -886,42 +934,50 @@ const DelegaIAPage = () => {
               </Button>
 
               <Button
+                variant="outline"
+                onClick={handleDownloadPdf}
+                disabled={!generatedText || downloading}
+                className="gap-2 h-11"
+              >
+                <Download className="w-4 h-4" /> {downloading ? "Generazione..." : "Salva PDF"}
+              </Button>
+
+              <Button
+                variant="outline"
+                disabled={!generatedText}
+                onClick={() => setShowSignatureModal(true)}
+                className="gap-2 h-11"
+              >
+                <PenTool className="w-4 h-4" /> Nuova firma
+              </Button>
+
+              <Button
                 variant={firmaActive ? "default" : "outline"}
                 disabled={!generatedText}
                 onClick={handleFirma}
                 className="gap-2 h-11"
               >
-                <PenTool className="w-4 h-4" /> Firma
+                <PenTool className="w-4 h-4" /> Gestisci firme
               </Button>
             </div>
             {attachments.length > 0 && (
               <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {attachments.map((file, i) => (
-                  <div key={i} className="relative group border border-border rounded-xl overflow-hidden bg-muted">
-                    <AttachmentImage file={file} />
-                    <button
-                      onClick={() => removeAttachment(i)}
-                      className="absolute top-1.5 right-1.5 bg-background/80 backdrop-blur-sm rounded-full p-1 text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
+                  <DelegaAttachmentCard
+                    key={`${file.name}-${i}-${file.size}`}
+                    file={file}
+                    cropping={cropAttachmentIndex === i}
+                    onStartCrop={() => setCropAttachmentIndex(i)}
+                    onCancelCrop={() => setCropAttachmentIndex(null)}
+                    onCropped={(f) => updateAttachmentFile(i, f)}
+                    onRemove={() => removeAttachment(i)}
+                  />
                 ))}
               </div>
             )}
           </div>
         </div>
 
-        {/* Assistant sidebar - always visible on desktop */}
-        <div className="hidden lg:block w-[380px] shrink-0">
-          <div className="sticky top-24 h-[calc(100dvh-10rem)]">
-            <DelegaAssistant
-              ref={assistantRef}
-              templateTitle={selectedTemplate.title}
-              fieldLabels={selectedTemplate.fields.map((f) => f.label)}
-            />
-          </div>
-        </div>
       </div>
 
       {/* Sticky Action Footer (Solo quando il testo è generato) */}
@@ -941,21 +997,11 @@ const DelegaIAPage = () => {
         </div>
       )}
 
-      {/* Mobile: assistant below content */}
-      <div className="lg:hidden max-w-2xl mx-auto px-4 mt-6 mb-32 h-[400px]">
-        <DelegaAssistant
-          ref={assistantRef}
-          templateTitle={selectedTemplate.title}
-          fieldLabels={selectedTemplate.fields.map((f) => f.label)}
-        />
-      </div>
-
       <SignatureCanvasModal
         open={showSignatureModal}
         onClose={() => setShowSignatureModal(false)}
         onConfirm={handleSignatureDrawn}
       />
-
       <Dialog open={showPreviewModal} onOpenChange={(open) => {
         setShowPreviewModal(open);
         if (!open) {
@@ -969,7 +1015,7 @@ const DelegaIAPage = () => {
               Controlla il documento prima di scaricarlo o stamparlo.
             </DialogDescription>
           </DialogHeader>
-          <div className="flex-1 bg-muted/30 overflow-hidden relative">
+          <div className="flex-1 bg-white overflow-hidden relative">
             {previewModalUrl && (
               <iframe
                 src={`${previewModalUrl}#toolbar=0`}

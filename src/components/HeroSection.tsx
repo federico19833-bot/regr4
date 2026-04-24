@@ -1,4 +1,4 @@
-import { Upload, Type, Bot, PenTool } from "lucide-react";
+import { Upload, Type, Bot } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -72,21 +72,15 @@ const HeroSection = ({ onUploadClick }: { onUploadClick?: () => void }) => {
         </p>
 
         <div className="flex flex-col sm:flex-row flex-wrap justify-center gap-2.5 sm:gap-3 pt-3 sm:pt-4 px-2">
-          <Button size="lg" className="gap-2 px-6 sm:px-8 text-sm sm:text-base w-full sm:w-auto" onClick={onUploadClick}>
+          <Button size="lg" className="gap-2 px-6 sm:px-8 text-sm sm:text-base w-full sm:w-auto bg-primary text-primary-foreground hover:bg-primary/90 border border-primary" onClick={onUploadClick}>
             <Upload className="w-4 h-4" />
             {t("hero.upload")}
           </Button>
-          <Button size="lg" variant="outline" className="gap-2 px-6 sm:px-8 text-sm sm:text-base bg-primary text-primary-foreground hover:bg-primary/90 border-primary w-full sm:w-auto" onClick={() => navigate("/signatures")}>
-            <PenTool className="w-4 h-4" />
-            {t("hero.mySignatures")}
-          </Button>
-          <Button size="lg" variant="secondary" className="gap-2 px-6 sm:px-8 text-sm sm:text-base w-full sm:w-auto" onClick={() => navigate("/create-text")}>
+          <Button size="lg" className="gap-2 px-6 sm:px-8 text-sm sm:text-base w-full sm:w-auto bg-primary text-primary-foreground hover:bg-primary/90 border border-primary" onClick={() => navigate("/create-text")}>
             <Type className="w-4 h-4" />
             {t("hero.createText")}
           </Button>
-        </div>
-        <div className="flex justify-center px-2">
-          <Button size="lg" variant="outline" className="gap-2 px-6 sm:px-8 text-sm sm:text-base w-full sm:max-w-md" onClick={() => navigate("/delega-ia")}>
+          <Button size="lg" className="gap-2 px-6 sm:px-8 text-sm sm:text-base w-full sm:w-auto bg-primary text-primary-foreground hover:bg-primary/90 border border-primary" onClick={() => navigate("/delega-ia")}>
             <Bot className="w-4 h-4" />
             {t("hero.delegaIA")}
           </Button>
